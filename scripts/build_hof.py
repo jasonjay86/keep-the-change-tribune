@@ -30,6 +30,65 @@ CURRENT_LEAGUE = "1312862141639839744"
 CACHE = Path("hof_cache")
 STATS_CACHE = CACHE / "player_stats"
 
+# Record-book baseline. Holds the 16 records exactly as they stood in the last
+# PUBLISHED edition, so a change can be diffed and surfaced in that week's
+# Tribune. Written by scripts/mark_hof_records.py after a successful render —
+# deliberately NOT here, so a pipeline failure leaves the baseline intact and
+# the change is re-detected next run instead of being silently swallowed.
+RECORD_SNAPSHOT = Path("state/hof_records.json")
+
+
+def load_record_snapshot() -> dict | None:
+    try:
+        return json.loads(RECORD_SNAPSHOT.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+
+
+def diff_record_book(prev: dict | None, current: list[dict]) -> list[dict]:
+    """Compare the current record book against the last published snapshot.
+
+    Returns one dict per change with the old and new values, so the commentary
+    step can say what moved and who holds it now. A missing snapshot (first
+    build, or a fresh clone) is a baseline, not a page of new records.
+    """
+    if not prev:
+        return []
+    prev_recs = prev.get("records") or {}
+    if not isinstance(prev_recs, dict):
+        return []
+
+    changes: list[dict] = []
+    seen = set()
+    for r in current:
+        label = r.get("label")
+        if not label:
+            continue
+        seen.add(label)
+        new = {"value": r.get("value", ""), "holder": r.get("holder", ""), "detail": r.get("detail", "")}
+        old = prev_recs.get(label)
+        if not isinstance(old, dict):
+            changes.append({"label": label, "kind": "established", "old": None, "new": new})
+            continue
+        value_moved = str(old.get("value", "")) != str(new["value"])
+        holder_moved = str(old.get("holder", "")) != str(new["holder"])
+        if not value_moved and not holder_moved:
+            continue
+        changes.append({
+            "label": label,
+            # "broken" = the bench mark itself moved; "reassigned" = same mark, new holder.
+            "kind": "broken" if value_moved else "reassigned",
+            "old": {"value": old.get("value", ""), "holder": old.get("holder", ""),
+                    "detail": old.get("detail", "")},
+            "new": new,
+        })
+
+    for label, old in prev_recs.items():
+        if label not in seen and isinstance(old, dict):
+            changes.append({"label": label, "kind": "cleared", "old": old, "new": None})
+    return changes
+
+
 # ---------------------------------------------------------------- fetch layer
 
 def _get(path: str, cache_key: str | None = None, refresh: bool = False):
@@ -1246,6 +1305,22 @@ def main():
         raw.append(s)
 
     stats = compute(raw, args.refresh)
+
+    # Record book: diff against the last published snapshot so a broken record
+    # can be announced in this week's Tribune rather than discovered by hand.
+    prev_snapshot = load_record_snapshot()
+    stats["record_book_changes"] = diff_record_book(prev_snapshot, stats.get("records") or [])
+    stats["record_book_baseline"] = prev_snapshot is None
+    if stats["record_book_baseline"]:
+        print("[hof] no record snapshot yet — recording a baseline, no changes announced")
+    elif stats["record_book_changes"]:
+        for ch in stats["record_book_changes"]:
+            old = (ch.get("old") or {}).get("value", "—")
+            new = (ch.get("new") or {}).get("value", "—")
+            print(f"[hof] RECORD BOOK: {ch['label']} {old} -> {new}")
+    else:
+        print("[hof] record book unchanged")
+
     Path(args.out_json).write_text(json.dumps(stats, indent=1), encoding="utf-8")
     print(f"[hof] wrote {args.out_json}")
     if not args.data_only:

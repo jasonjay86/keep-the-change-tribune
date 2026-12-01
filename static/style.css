@@ -867,3 +867,66 @@ html, body {
   color: var(--ink);
 }
 @media (max-width: 700px) { .resume-note { max-width: 100%; } }
+
+/* ===== RECORD BOOK =====
+   Deterministic callout rendered only when build_hof.py detects that an
+   all-time record moved since the last published edition. Sits directly
+   under the lede so a broken record cannot be missed. */
+.record-book {
+  margin: 20px auto 4px;
+  padding: 12px 16px 10px;
+  max-width: 92%;
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+  background: rgba(110, 26, 26, 0.045);
+}
+.rb-kicker {
+  font-family: "Old Standard TT", serif;
+  font-style: italic;
+  font-size: 11px;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: var(--accent);
+  text-align: center;
+  margin-bottom: 8px;
+}
+.rb-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.rb-item {
+  font-family: "Old Standard TT", serif;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--ink);
+  text-align: center;
+  padding: 2px 0;
+}
+.rb-label {
+  font-style: italic;
+  color: var(--ink-faded);
+  margin-right: 6px;
+}
+.rb-label::after { content: ":"; }
+.rb-old {
+  color: var(--ink-faded);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+.rb-arrow { margin: 0 6px; color: var(--accent); }
+.rb-new {
+  font-weight: 700;
+  color: var(--accent);
+  letter-spacing: 0.02em;
+}
+.rb-holder {
+  font-variant: small-caps;
+  letter-spacing: 0.06em;
+  margin-left: 6px;
+}
+.rb-note {
+  color: var(--ink-faded);
+  font-size: 13px;
+  font-style: italic;
+}

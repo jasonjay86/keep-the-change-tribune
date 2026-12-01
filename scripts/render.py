@@ -15,8 +15,27 @@ def owner_label(team_name: str | None, display_name: str | None) -> str:
     return (team_name or "").strip() or (display_name or "Unknown")
 
 
+HOF_PATH = Path("hof.json")
+
+
+def load_record_changes(path: Path | None = None) -> list[dict]:
+    """Record-book changes produced by build_hof.py for this edition.
+
+    Rendered as a deterministic box so a broken record cannot be missed even if
+    the commentary model forgets to mention it. Missing/!stale hof.json simply
+    yields no box.
+    """
+    p = path or HOF_PATH
+    try:
+        data = json.loads(Path(p).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return []
+    changes = data.get("record_book_changes")
+    return changes if isinstance(changes, list) else []
+
+
 def build_context(rankings: dict, commentary: dict | None, site_cfg: dict,
-                   path_prefix: str = "") -> dict:
+                   path_prefix: str = "", record_book_changes: list[dict] | None = None) -> dict:
     wk = rankings.get("week")
     season = rankings.get("season")
     season_type = rankings.get("season_type", "regular")
@@ -48,6 +67,7 @@ def build_context(rankings: dict, commentary: dict | None, site_cfg: dict,
         "rankings_blurb":   rankings_blurb,
         "by_the_numbers":   by_the_numbers,
         "closing":          closing,
+        "record_book_changes": record_book_changes or [],
         "path_prefix":      path_prefix,  # "" for index.html, "../" for editions/
         "generated_at":     datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
     }
@@ -80,6 +100,8 @@ def main():
                     help="If set, also write a copy to this path (e.g. editions/week-1.html)")
     ap.add_argument("--archive-dir", default="editions",
                     help="Directory containing past week-*.html files (for issue counter)")
+    ap.add_argument("--hof", default="hof.json",
+                    help="Hall-of-Fame data carrying this edition's record-book changes")
     args = ap.parse_args()
 
     env = Environment(
@@ -96,7 +118,11 @@ def main():
 
     issue = compute_issue_number(Path(args.archive_dir))
     print(f"[render] issue counter: No. {issue}")
-    context = build_context(rankings, commentary, site_cfg)
+    record_book_changes = load_record_changes(Path(args.hof))
+    if record_book_changes:
+        print(f"[render] record book: {len(record_book_changes)} change(s) to announce")
+    context = build_context(rankings, commentary, site_cfg,
+                            record_book_changes=record_book_changes)
     context["issue"] = issue
     html = template.render(**context)
 
@@ -108,7 +134,8 @@ def main():
         # Re-render with path_prefix="../" so the archive's stylesheet
         # link and any other relative asset paths resolve correctly.
         # Carry the issue number forward so the masthead stays consistent.
-        archive_context = build_context(rankings, commentary, site_cfg, path_prefix="../")
+        archive_context = build_context(rankings, commentary, site_cfg, path_prefix="../",
+                                        record_book_changes=record_book_changes)
         archive_context["issue"] = issue
         archive_html = template.render(**archive_context)
         Path(args.archive).write_text(archive_html)

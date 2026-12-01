@@ -49,6 +49,35 @@
   </article>
   {% endif %}
 
+  {% if record_book_changes %}
+  <aside class="record-book">
+    <div class="rb-kicker">── The Record Book ──</div>
+    <ul class="rb-list">
+      {% for c in record_book_changes %}
+      {% if c.new %}
+      <li class="rb-item">
+        <span class="rb-label">{{ c.label }}</span>
+        {% if c.kind == 'established' or not c.old %}
+          <span class="rb-new">{{ c.new.value }}</span>
+          <span class="rb-holder">{{ c.new.holder }}</span>
+          <span class="rb-note">— first time on the books</span>
+        {% elif c.kind == 'reassigned' %}
+          <span class="rb-new">{{ c.new.value }}</span>
+          <span class="rb-holder">{{ c.new.holder }}</span>
+          <span class="rb-note">— now holds it ({{ c.old.holder }})</span>
+        {% else %}
+          <span class="rb-old">{{ c.old.value }}</span>
+          <span class="rb-arrow">&rarr;</span>
+          <span class="rb-new">{{ c.new.value }}</span>
+          <span class="rb-holder">{{ c.new.holder }}</span>
+        {% endif %}
+      </li>
+      {% endif %}
+      {% endfor %}
+    </ul>
+  </aside>
+  {% endif %}
+
   {% if matchup_of_week %}
   <aside class="motw">
     <div class="kicker accent">── Matchup of the Week ──</div>

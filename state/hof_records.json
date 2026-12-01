@@ -1,0 +1,88 @@
+{
+ "captured_at": "2026-12-01 22:00 UTC",
+ "season": "2026",
+ "week": 12,
+ "records": {
+  "Highest Weekly Score": {
+   "value": "201.4",
+   "holder": "DaMojohSr",
+   "detail": "2020 \u00b7 Week 12"
+  },
+  "Lowest Weekly Score": {
+   "value": "29.1",
+   "holder": "DaRaven70",
+   "detail": "2025 \u00b7 Week 7"
+  },
+  "Biggest Blowout": {
+   "value": "110.1",
+   "holder": "streetlegaltony",
+   "detail": "2021 \u00b7 Week 16 \u00b7 196.7\u201386.6"
+  },
+  "Closest Finish": {
+   "value": "0.02",
+   "holder": "ptoJoe",
+   "detail": "2021 \u00b7 Week 1 \u00b7 118.0\u2013118.0"
+  },
+  "Highest-Scoring Game": {
+   "value": "333.2",
+   "holder": "ptoJoe v kingofwakanda52",
+   "detail": "2021 \u00b7 Week 11 \u00b7 187.0\u2013146.3"
+  },
+  "Lowest-Scoring Game": {
+   "value": "112.0",
+   "holder": "DaMojohSr v DaRaven70",
+   "detail": "2025 \u00b7 Week 7 \u00b7 82.8\u201329.1"
+  },
+  "Most Points In A Loss": {
+   "value": "157.3",
+   "holder": "ptoJoe",
+   "detail": "2019 \u00b7 Week 15 \u00b7 lost to BigMarc"
+  },
+  "Fewest Points In A Win": {
+   "value": "76.8",
+   "holder": "DaMojohSr",
+   "detail": "2025 \u00b7 Week 13 \u00b7 beat DougC71"
+  },
+  "Most Points, One Season": {
+   "value": "1864.2",
+   "holder": "ptoJoe",
+   "detail": "2022 \u00b7 11-3"
+  },
+  "Fewest Points, One Season": {
+   "value": "1103.7",
+   "holder": "DaRaven70",
+   "detail": "2025 \u00b7 2-12"
+  },
+  "Best Regular Season": {
+   "value": "12-2",
+   "holder": "streetlegaltony",
+   "detail": "2024 \u00b7 1739.9 PF"
+  },
+  "Worst Regular Season": {
+   "value": "1-12",
+   "holder": "DougC71",
+   "detail": "2021 \u00b7 1252.3 PF"
+  },
+  "Longest Winning Streak": {
+   "value": "10",
+   "holder": "DougC71",
+   "detail": "Regular season, all-time"
+  },
+  "Longest Losing Streak": {
+   "value": "12",
+   "holder": "DaRaven70",
+   "detail": "Regular season, all-time"
+  },
+  "Most Weekly High Scores": {
+   "value": "16",
+   "holder": "Cashorcheckplz",
+   "detail": "Top score in the league that week"
+  },
+  "Biggest Playoff Upset": {
+   "value": "#6 over #1",
+   "holder": "BigMarc",
+   "detail": "2025 \u00b7 W17 \u00b7 beat videogameyankee 120.9\u2013105.8"
+  }
+ },
+ "changes_announced": []
+}

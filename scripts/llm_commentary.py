@@ -119,6 +119,24 @@ LEDE — RECAP LAST WEEK, NOT THIS WEEK'S PREVIEW:
   do NOT call one side the "loser". A tie between the #1 and #12 teams
   is a marquee result — lean into it.
 
+RECORD BOOK — MANDATORY WHEN IT MOVES:
+- `hall_of_fame_history.record_book_changes` lists every all-time record
+  that changed since the last published edition. Almost always it is an
+  empty array, and then you say NOTHING about the record book.
+- If it is NOT empty, EVERY entry in it MUST be stated explicitly in
+  lede.body — the record name, the old mark, the new mark, and the holder.
+  This is the league's history being rewritten; it outranks ordinary
+  week-to-week colour and must never be dropped or folded into a generic
+  "records fell" aside.
+- Use the exact `old.value`, `new.value` and `new.holder` from the data.
+  Never round, never invent a record that is not listed, and never claim a
+  record fell when `record_book_changes` is empty.
+- `kind` tells you the shape: "broken" means the mark itself moved (old -->
+  new); "reassigned" means the same mark now belongs to someone else;
+  "established" means the record did not exist before (say it is new).
+- Give it a sentence of its own. If several records moved in one week, a
+  short run of them is fine, but each one still has to name its number.
+
 BY THE NUMBERS — MAKE THESE VARIES WEEK-TO-WEEK:
 - These boxes sit at the BOTTOM of the page and are the second thing
   commissioners and owners scan after the lede. They MUST feel fresh
@@ -372,6 +390,9 @@ def load_hof_context(handles: list[str], max_records: int = 5) -> dict | None:
             {"record": r.get("label"), "value": r.get("value"),
              "holder": r.get("holder"), "when": r.get("detail")}
             for r in hof.get("records", [])[:max_records]],
+        # Changes since the last published edition. Usually empty; when it is
+        # not, the record book MUST be mentioned in the Tribune.
+        "record_book_changes": hof.get("record_book_changes") or [],
     }
 
 
