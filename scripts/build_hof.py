@@ -1288,7 +1288,28 @@ def main():
     ap.add_argument("--out", default="hof.html")
     ap.add_argument("--template", default="templates/hof.html.j2")
     ap.add_argument("--data-only", action="store_true")
+    ap.add_argument("--clear-record-changes", action="store_true",
+                    help="Blank any staged record changes and exit (used when a build fails, "
+                         "so a stale box is never re-published)")
     args = ap.parse_args()
+
+    if args.clear_record_changes:
+        # The cron treats a HOF build failure as a warning and carries on with the
+        # previous hof.json. Without this, last week's record changes would be
+        # rendered again as though they had just happened.
+        try:
+            data = json.loads(Path(args.out_json).read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            print("[hof] nothing to clear")
+            return
+        if data.get("record_book_changes"):
+            data["record_book_changes"] = []
+            data["record_book_baseline"] = False
+            Path(args.out_json).write_text(json.dumps(data, indent=1), encoding="utf-8")
+            print("[hof] cleared stale record-book changes from", args.out_json)
+        else:
+            print("[hof] no stale record-book changes to clear")
+        return
 
     CACHE.mkdir(parents=True, exist_ok=True)
     chain = league_chain(args.refresh)
