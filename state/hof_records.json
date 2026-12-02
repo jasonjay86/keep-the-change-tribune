@@ -84,5 +84,21 @@
    "detail": "2025 \u00b7 W17 \u00b7 beat videogameyankee 120.9\u2013105.8"
   }
  },
- "changes_announced": []
+ "changes_announced": [
+  {
+   "label": "Most Weekly High Scores",
+   "kind": "broken",
+   "old": {
+    "value": "15",
+    "holder": "videogameyankee",
+    "detail": "Top score in the league that week"
+   },
+   "new": {
+    "value": "16",
+    "holder": "Cashorcheckplz",
+    "detail": "Top score in the league that week"
+   },
+   "announced_in": "2026 \u00b7 Week 13 (retro-fix, 2026-12-01)"
+  }
+ ]
 }
