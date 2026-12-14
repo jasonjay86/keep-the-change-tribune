@@ -1,19 +1,22 @@
 """
-playoff_mode.py — playoff bracket for the Keep The Change Tribune (Sleeper).
+playoff_mode.py — playoff + consolation brackets for the Keep The Change Tribune.
 
-Sleeper differs from Fantrax in a useful way: once the post-season starts the
-/matchups endpoint returns real roster ids for the teams still playing, so the
-bracket fills itself in round by round. What Sleeper does NOT hand over is the
-seed order, so this module derives it the way the league does:
+Sleeper hands over two brackets: `winners_bracket` (the six-team title chase)
+and `losers_bracket` (the toilet bowl). Both matter here. The consolation
+winner takes the **1.01**, so a team knocked out of the title race is not done
+for the year and must never be reported as "season over".
 
-  * seeds 1-3  = the three DIVISION winners ("The Good"/"The Bad"/"The Ugly"),
-                 ordered by record then points-for
-  * seeds 4-6  = the best remaining teams, same ordering
-  * a seed with no matchup this week is on a bye
+Membership is therefore read straight from the two brackets instead of being
+reconstructed from records. Sleeper's first-round pairings do not follow a
+simple 3v6 / 4v5 pattern, so a seed number derived from the standings can
+contradict the bracket the league is actually playing — better to print the
+field and the real fixtures than a number that might be wrong.
 
 Everything here is deterministic — no network, no LLM.
 """
 from __future__ import annotations
+
+CONSOLATION_STAKE = "1.01"
 
 
 def _settings(league: dict) -> dict:
@@ -43,103 +46,129 @@ def _team_labels(bundle: dict) -> dict[int, str]:
         u = users.get(r.get("owner_id")) or {}
         name = ((u.get("metadata") or {}).get("team_name")
                 or u.get("display_name") or u.get("username") or f"Roster {r.get('roster_id')}")
-        out[int(r["roster_id"])] = name
+        out[int(r["roster_id"])] = name.strip() if isinstance(name, str) else name
     return out
 
 
-def _points(settings: dict) -> float:
-    return float(settings.get("fpts") or 0) + float(settings.get("fpts_decimal") or 0) / 1000.0
-
-
-def build_seeds(bundle: dict) -> list[dict]:
-    league = bundle.get("league") or {}
-    st = _settings(league)
-    labels = _team_labels(bundle)
-    div_names = (league.get("metadata") or {})
-
-    rows = []
+def _row(bundle: dict, labels: dict[int, str]) -> dict[int, dict]:
+    div_names = (bundle.get("league") or {}).get("metadata") or {}
+    out = {}
     for r in bundle.get("rosters") or []:
         s = r.get("settings") or {}
         w, l, t = int(s.get("wins") or 0), int(s.get("losses") or 0), int(s.get("ties") or 0)
         dnum = int(s.get("division") or 0)
-        rows.append({
+        out[int(r["roster_id"])] = {
             "roster_id": int(r["roster_id"]),
             "team": labels.get(int(r["roster_id"]), ""),
             "w": w, "l": l, "t": t,
             "record": f"{w}-{l}" + (f"-{t}" if t else ""),
-            "pf": round(_points(s), 2),
+            "pf": round(float(s.get("fpts") or 0) + float(s.get("fpts_decimal") or 0) / 1000.0, 2),
             "division": div_names.get(f"division_{dnum}", f"Division {dnum}" if dnum else ""),
             "division_num": dnum,
-        })
-    if not rows:
-        return []
-
-    key = lambda r: (-r["w"], -r["pf"])
-    winner_ids = set()
-    if st["divisions"] and any(r["division_num"] for r in rows):
-        for d in {r["division_num"] for r in rows if r["division_num"]}:
-            pool = [r for r in rows if r["division_num"] == d]
-            winner_ids.add(min(pool, key=key)["roster_id"])
-
-    seeded = sorted([r for r in rows if r["roster_id"] in winner_ids], key=key)
-    rest = sorted([r for r in rows if r["roster_id"] not in winner_ids], key=key)
-    seeded += rest[: max(0, st["teams"] - len(seeded))]
-
-    out = []
-    for i, r in enumerate(seeded[: st["teams"]], 1):
-        out.append({**r, "seed": i, "division_winner": r["roster_id"] in winner_ids})
+        }
     return out
+
+
+def _division_winner_ids(rows: dict[int, dict]) -> set[int]:
+    ids = set()
+    by_div: dict[int, list[dict]] = {}
+    for r in rows.values():
+        if r["division_num"]:
+            by_div.setdefault(r["division_num"], []).append(r)
+    for pool in by_div.values():
+        ids.add(min(pool, key=lambda r: (-r["w"], -r["pf"]))["roster_id"])
+    return ids
+
+
+def _bracket_members(bracket: list) -> set[int]:
+    """Every roster that appears anywhere in a bracket (byes included)."""
+    ids = set()
+    for e in bracket or []:
+        for k in ("t1", "t2"):
+            v = e.get(k)
+            if isinstance(v, int):
+                ids.add(v)
+    return ids
+
+
+def _week_games(bundle: dict) -> list[tuple[int, int]]:
+    """Distinct (r1, r2) pairings from this week's matchups."""
+    groups: dict[int, list[int]] = {}
+    for m in bundle.get("matchups") or []:
+        mid, rid = m.get("matchup_id"), m.get("roster_id")
+        if mid is None or rid is None:
+            continue
+        groups.setdefault(int(mid), []).append(int(rid))
+    pairs = []
+    for rids in groups.values():
+        rids = sorted(set(rids))
+        if len(rids) == 2:
+            pairs.append((rids[0], rids[1]))
+    return pairs
+
+
+def _side(rid: int, rows: dict[int, dict]) -> dict:
+    r = rows.get(rid)
+    if not r:
+        return {"label": "TBD", "team": None, "seed": None, "resolved": False}
+    return {"label": r["team"], "team": r["team"], "seed": None, "resolved": True}
 
 
 def build_playoff(bundle: dict) -> dict | None:
     if not is_playoff_week(bundle):
         return None
+
     league = bundle.get("league") or {}
     st = _settings(league)
     state = bundle.get("nfl_state") or {}
     week = int(state.get("week") or 0) or st["first"]
 
-    seeds = build_seeds(bundle)
-    if not seeds:
+    labels = _team_labels(bundle)
+    rows = _row(bundle, labels)
+    if not rows:
         return None
-    by_roster = {s["roster_id"]: s for s in seeds}
+    div_winners = _division_winner_ids(rows)
 
-    # Sleeper only returns rows for teams still alive, grouped by matchup_id.
-    pairs: dict[int, list[int]] = {}
-    for m in bundle.get("matchups") or []:
-        mid = m.get("matchup_id")
-        rid = m.get("roster_id")
-        if mid is None or rid is None:
-            continue
-        if int(rid) not in by_roster:      # consolation bracket
-            continue
-        pairs.setdefault(int(mid), []).append(int(rid))
+    champ = _bracket_members(bundle.get("winners_bracket"))
+    cons = _bracket_members(bundle.get("losers_bracket"))
 
-    games, playing = [], set()
-    for _, rids in sorted(pairs.items()):
-        rids = sorted(set(rids), key=lambda r: by_roster[r]["seed"])
-        if len(rids) != 2:
-            continue
-        a, h = by_roster[rids[0]], by_roster[rids[1]]
-        games.append({
-            "away": {"label": a["team"], "team": a["team"], "seed": a["seed"], "resolved": True},
-            "home": {"label": h["team"], "team": h["team"], "seed": h["seed"], "resolved": True},
-            "away_projected": None, "home_projected": None,
-            "unresolved": False,
-        })
-        playing.update(rids)
+    # Fallback: no bracket data (older data.json, fetch hiccup). Top `teams`
+    # by record chase the title; everyone else plays the bowl.
+    if not champ:
+        ranked = sorted(rows.values(), key=lambda r: (-r["w"], -r["pf"]))
+        champ = {r["roster_id"] for r in ranked[: st["teams"]]}
+    if not cons:
+        cons = set(rows) - champ
 
-    byes = [{"seed": s["seed"], "team": s["team"]} for s in seeds if s["roster_id"] not in playing]
+    pairs = _week_games(bundle)
+    champ_games: list[dict] = []
+    cons_games: list[dict] = []
+    playing_champ: set[int] = set()
+    playing_cons: set[int] = set()
+    for a, b in pairs:
+        if a in champ and b in champ:
+            champ_games.append({"away": _side(a, rows), "home": _side(b, rows),
+                                "away_projected": None, "home_projected": None,
+                                "unresolved": False})
+            playing_champ.update((a, b))
+        elif a in cons and b in cons:
+            cons_games.append({"away": _side(a, rows), "home": _side(b, rows),
+                               "away_projected": None, "home_projected": None,
+                               "unresolved": False})
+            playing_cons.update((a, b))
 
-    qualified = set(by_roster)
-    eliminated = [
-        {"team": _team_labels(bundle).get(int(r["roster_id"]), "")}
-        for r in bundle.get("rosters") or []
-        if int(r["roster_id"]) not in qualified
-    ]
+    def field(ids: set[int], playing: set[int]) -> list[dict]:
+        ordered = sorted((rows[r] for r in ids if r in rows),
+                         key=lambda r: (-r["w"], -r["pf"]))
+        return [{**r, "seed": None, "bye": r["roster_id"] not in playing,
+                 "division_winner": r["roster_id"] in div_winners} for r in ordered]
+
+    field_champ = field(champ, playing_champ)
+    field_cons = field(cons, playing_cons)
+
+    eliminated = [{"team": rows[r]["team"]} for r in rows if r not in champ and r not in cons]
 
     round_no = max(1, min(3, week - st["first"] + 1))
-    # Sleeper reports week 15 / 16 / 17 for a three-round bracket.
     return {
         "mode": "playoff",
         "first_playoff_week": st["first"],
@@ -147,9 +176,18 @@ def build_playoff(bundle: dict) -> dict | None:
         "round": round_no,
         "rounds_total": 3,
         "week": week,
-        "seeds": seeds,
-        "byes": byes,
-        "games": games,
+        "show_seeds": False,          # Sleeper's pairings don't map to a clean 1-6
+        "seeds": field_champ,         # the field, ordered by record
+        "byes": [{"seed": None, "team": s["team"]} for s in field_champ if s["bye"]],
+        "games": champ_games,
         "eliminated": eliminated,
         "championship_week": st["first"] + 2,
+        "consolation": {
+            "label": "The Toilet Bowl",
+            "stake": CONSOLATION_STAKE,
+            "stake_line": f"Winner takes the {CONSOLATION_STAKE} pick.",
+            "teams": field_cons,
+            "byes": [s["team"] for s in field_cons if s["bye"]],
+            "games": cons_games,
+        },
     }

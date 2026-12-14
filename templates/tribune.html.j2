@@ -82,16 +82,16 @@
   <aside class="bracket">
     <div class="rb-kicker">── The Bracket ──</div>
     <div class="bracket-round">Round {{ playoff.round }} of {{ playoff.rounds_total }}
-      · Week {{ playoff.week }} · {{ playoff.num_teams }} teams left</div>
+      · Week {{ playoff.week }} · {{ playoff.num_teams }}-team title bracket</div>
 
     <ol class="seeds">
       {% for s in playoff.seeds %}
       <li class="seed-row">
-        <span class="seed-no">{{ s.seed }}</span>
+        {% if playoff.get('show_seeds', True) %}<span class="seed-no">{{ s.seed }}</span>{% endif %}
         <span class="seed-team">{{ s.team }}</span>
         <span class="seed-rec">{{ s.record }}</span>
         {% if s.division_winner %}<span class="seed-tag">{{ s.division }}</span>{% endif %}
-        {% if s.seed in playoff.byes|map(attribute='seed')|list %}<span class="seed-bye">BYE</span>{% endif %}
+        {% if s.bye %}<span class="seed-bye">BYE</span>{% endif %}
       </li>
       {% endfor %}
     </ol>
@@ -105,6 +105,28 @@
         <span class="bg-side">{{ g.home.label }}{% if g.home.seed is not none %} <em>({{ g.home.seed }})</em>{% endif %}</span>
       </div>
       {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if playoff.consolation %}
+    <div class="consolation">
+      <div class="cons-kicker">── {{ playoff.consolation.label }} ──</div>
+      <div class="cons-stake">{{ playoff.consolation.stake_line }}</div>
+      {% if playoff.consolation.games %}
+      <div class="bracket-games">
+        {% for g in playoff.consolation.games %}
+        <div class="bracket-game">
+          <span class="bg-side">{{ g.away.label }}</span>
+          <span class="bg-vs">v</span>
+          <span class="bg-side">{{ g.home.label }}</span>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+      {% if playoff.consolation.byes %}
+      <div class="cons-byes">First-round bye: {% for b in playoff.consolation.byes %}{{ b }}{% if not loop.last %}, {% endif %}{% endfor %}</div>
+      {% endif %}
+      <div class="cons-field">The bowl field: {% for t in playoff.consolation.teams %}{{ t.team }}{% if not loop.last %}, {% endif %}{% endfor %}</div>
     </div>
     {% endif %}
 

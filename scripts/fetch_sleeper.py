@@ -235,6 +235,13 @@ def fetch(league_id: str) -> dict:
                 for p in pair:
                     p["matchup_projected_spread"] = spread
 
+    # Playoff brackets. Fetched unconditionally (two cheap public reads) so the
+    # Tribune can tell the CHAMPIONSHIP bracket from the CONSOLATION bracket —
+    # in this league the toilet-bowl winner takes the 1.01, so those games are
+    # not filler and those teams' seasons are not over.
+    winners_bracket = _get(f"/league/{league_id}/winners_bracket") or []
+    losers_bracket = _get(f"/league/{league_id}/losers_bracket") or []
+
     return {
         "league": league,
         "users": users,
@@ -243,6 +250,8 @@ def fetch(league_id: str) -> dict:
         "last_week_matchups": last_week_matchups,
         "last_week": last_week,
         "nfl_state": nfl_state,
+        "winners_bracket": winners_bracket,
+        "losers_bracket": losers_bracket,
         "players_index": players_index,
         "projections_available": bool(projections),
         "scoring_format": "half_ppr",

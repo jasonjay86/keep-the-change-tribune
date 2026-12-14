@@ -149,6 +149,15 @@ PLAYOFF MODE — WHEN `playoff` IS PRESENT, IT IS THE STORY:
 - `playoff.games` is the slate. Preview only those teams.
 - `playoff.eliminated` are the teams whose season is over. Name them with a
   line of respect if you like; never rank them as if they are still alive.
+- CONSOLATION — `playoff.consolation` is a REAL tournament, not filler. Its
+  winner takes the **1.01**, the first pick of next year's draft. Teams in it
+  are NOT eliminated: never call their season over, never write them off, and
+  never leave the bowl out of the edition entirely. Give the bowl its own
+  sentence or two — who is bowling, who has the bye, and what the 1.01 is
+  worth. Treat tanking-for-the-pick jokes as fair game; treat the teams as
+  alive.
+- If `playoff.eliminated` is empty it means every team is still playing
+  something. Do not invent a "season over" line.
 - `lede.body` recaps LAST WEEK if results are supplied, otherwise previews
   the round. Never use "power rankings" language in a playoff edition.
 
@@ -482,6 +491,19 @@ def build_user_prompt(rankings: dict, site_cfg: dict, context: dict,
             ],
             "eliminated": [e.get("team") for e in playoff.get("eliminated") or []],
         }
+        _cons = playoff.get("consolation")
+        if _cons:
+            payload["playoff"]["consolation"] = {
+                "label": _cons.get("label"),
+                "stake": _cons.get("stake"),
+                "stake_line": _cons.get("stake_line"),
+                "games": [
+                    {"away": g["away"]["label"], "home": g["home"]["label"]}
+                    for g in _cons.get("games") or []
+                ],
+                "byes": _cons.get("byes") or [],
+                "teams": [t.get("team") for t in _cons.get("teams") or []],
+            }
 
     # Last-week recap payload — pulled from rankings.json (built by
     # power_rankings._build_last_week_results from fetch_sleeper.py's

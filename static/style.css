@@ -984,3 +984,39 @@ html, body {
   border-top: 1px solid rgba(42, 38, 32, 0.3);
   font-size: 12px; font-style: italic; color: var(--ink-faded); text-align: center;
 }
+
+/* ===== CONSOLATION / TOILET BOWL =====
+   The bowl is not filler: its winner takes the 1.01. Rendered inside the
+   bracket aside so the two tournaments are read together. */
+.consolation {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 2px dotted rgba(42, 38, 32, 0.45);
+}
+.cons-kicker {
+  text-align: center;
+  font-family: "Old Standard TT", serif;
+  font-style: italic;
+  font-size: 12px;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  color: var(--ink-faded);
+  margin-bottom: 4px;
+}
+.cons-stake {
+  text-align: center;
+  font-family: "Old Standard TT", serif;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--accent);
+  margin-bottom: 8px;
+}
+.cons-byes,
+.cons-field {
+  text-align: center;
+  font-size: 12px;
+  font-style: italic;
+  color: var(--ink-faded);
+  line-height: 1.6;
+}
+.cons-field { margin-top: 4px; }
