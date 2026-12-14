@@ -930,3 +930,57 @@ html, body {
   font-size: 13px;
   font-style: italic;
 }
+
+/* ===== PLAYOFF BRACKET =====
+   From the first playoff week: seeds, this week's fixtures, eliminated field. */
+.bracket {
+  margin: 20px auto 4px;
+  padding: 12px 16px 12px;
+  max-width: 92%;
+  border-top: 2px solid var(--accent);
+  border-bottom: 2px solid var(--accent);
+  background: rgba(110, 26, 26, 0.045);
+}
+.bracket-round {
+  text-align: center;
+  font-family: "Old Standard TT", serif;
+  font-style: italic;
+  font-size: 12px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--ink-faded);
+  margin-bottom: 12px;
+}
+.seeds { list-style: none; margin: 0 0 12px; padding: 0; }
+.seed-row {
+  display: grid;
+  grid-template-columns: 22px 1fr auto auto auto;
+  gap: 10px;
+  align-items: baseline;
+  padding: 3px 0;
+  border-bottom: 1px dotted rgba(42, 38, 32, 0.25);
+  font-family: "Old Standard TT", serif;
+  font-size: 15px;
+}
+.seed-row:last-child { border-bottom: none; }
+.seed-no { font-weight: 700; color: var(--accent); text-align: right; }
+.seed-team { font-weight: 600; }
+.seed-rec { color: var(--ink-faded); font-size: 13px; font-variant-numeric: tabular-nums; }
+.seed-tag {
+  font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase;
+  color: var(--ink-faded); border: 1px solid rgba(42, 38, 32, 0.35); padding: 1px 5px;
+}
+.seed-bye { font-size: 10px; letter-spacing: 0.14em; color: var(--accent); font-weight: 700; }
+.bracket-games { margin: 10px 0; padding-top: 8px; border-top: 1px solid rgba(42, 38, 32, 0.3); }
+.bracket-game {
+  display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline;
+  gap: 10px; padding: 5px 0;
+  font-family: "Old Standard TT", serif; font-size: 16px;
+}
+.bg-side em { color: var(--ink-faded); font-style: normal; font-size: 12px; }
+.bg-vs { font-style: italic; color: var(--accent); }
+.bracket-out {
+  margin-top: 10px; padding-top: 8px;
+  border-top: 1px solid rgba(42, 38, 32, 0.3);
+  font-size: 12px; font-style: italic; color: var(--ink-faded); text-align: center;
+}

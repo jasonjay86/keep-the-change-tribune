@@ -24,6 +24,8 @@ import math
 from collections import defaultdict
 from pathlib import Path
 
+from playoff_mode import build_playoff, is_playoff_week
+
 def load_generic_names(repo_root: Path) -> dict[str, str]:
     """
     Load commissioner-provided generic team names from league_context.json.
@@ -676,6 +678,37 @@ def main():
     cfg    = json.loads(Path(args.config).read_text())
     generic_names = load_generic_names(Path(".").resolve())
     result = compute_rankings(bundle, cfg["weights"], generic_names=generic_names)
+
+    # ---------------- playoff mode ----------------
+    # The power formula measures a regular season that is over, and only six
+    # teams are still playing. Freeze the table as the final verdict and let
+    # the bracket carry the week.
+    if is_playoff_week(bundle):
+        result["season_type"] = "postseason"
+        frozen_path = Path("state") / "final_regular_rankings.json"
+        if frozen_path.exists():
+            try:
+                frozen = json.loads(frozen_path.read_text())
+            except json.JSONDecodeError:
+                frozen = []
+        else:
+            frozen = result["rankings"]
+            frozen_path.parent.mkdir(parents=True, exist_ok=True)
+            frozen_path.write_text(json.dumps(frozen, indent=1))
+            print(f"[power_rankings] froze final regular-season rankings "
+                  f"({len(frozen)} teams) at week {result['week']}")
+        if frozen:
+            result["rankings"] = frozen
+            result["rankings_frozen"] = True
+        result["final_rankings_week"] = int((bundle.get("league") or {}).get("settings", {})
+                                            .get("playoff_week_start", 15)) - 1
+        result["playoff"] = build_playoff(bundle)
+        result["matchup_of_week"] = None
+        if result["playoff"]:
+            print(f"[power_rankings] playoff mode: round "
+                  f"{result['playoff']['round']}/{result['playoff']['rounds_total']}, "
+                  f"{len(result['playoff']['games'])} game(s), "
+                  f"{len(result['playoff']['byes'])} bye(s)")
 
     Path(args.out).write_text(json.dumps(result, indent=2))
     print(f"[power_rankings] wrote {args.out}")
