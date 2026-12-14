@@ -120,12 +120,21 @@ def all_play_win_pct(my_roster_id, all_matchups, pf_per_game_by_team, league_avg
                 wins += 0.5
     return (wins / total_matchups) if total_matchups else 0.0
 
-def collect_all_matchups(league_id):
-    """Fetch every week of matchups for SoS + AllPlay. Cheap read on public API."""
+def collect_all_matchups(league_id, regular_weeks: int | None = None):
+    """Fetch every week of matchups for SoS + AllPlay. Cheap read on public API.
+
+    ``regular_weeks`` caps the walk at the last REGULAR-season week. The power
+    formula is a regular-season measure, and once the bracket opens Sleeper
+    still returns a four-team slate for the playoff week — counting a week of
+    zeros for four teams would quietly skew every all-play figure, including
+    the snapshot frozen on the first playoff run.
+    """
     import urllib.request
     base = "https://api.sleeper.app/v1"
     all_wk = {}
     for wk in range(1, 19):  # regular season cap; playoffs loop separately if needed
+        if regular_weeks and wk > regular_weeks:
+            break
         try:
             with urllib.request.urlopen(f"{base}/league/{league_id}/matchups/{wk}", timeout=15) as r:
                 data = json.loads(r.read())
@@ -484,7 +493,10 @@ def compute_rankings(bundle: dict, weights: dict, all_matchups: dict | None = No
     league_avg_pf = sum(pf_per_game_by_team.values()) / len(pf_per_game_by_team)
 
     if all_matchups is None:
-        all_matchups = collect_all_matchups(league_id)
+        # Stop at the final regular-season week — see collect_all_matchups.
+        _lset = bundle.get("league", {}).get("settings") or {}
+        _reg = int(_lset.get("playoff_week_start") or 0) - 1 or None
+        all_matchups = collect_all_matchups(league_id, regular_weeks=_reg)
 
     for r in enriched:
         r["sos_factor"]   = strength_of_schedule(r["roster_id"], all_matchups, pf_per_game_by_team, league_avg_pf)
