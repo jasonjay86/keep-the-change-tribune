@@ -1020,3 +1020,14 @@ html, body {
   line-height: 1.6;
 }
 .cons-field { margin-top: 4px; }
+
+/* Bye line under a bracket's fixtures — a sentence, not a column of chips. */
+.bracket-byes {
+  text-align: center;
+  font-family: "Old Standard TT", serif;
+  font-style: italic;
+  font-size: 13px;
+  color: var(--ink-faded);
+  margin: 2px 0 4px;
+  line-height: 1.5;
+}

@@ -110,8 +110,35 @@ def _week_games(bundle: dict) -> list[tuple[int, int]]:
 def _side(rid: int, rows: dict[int, dict]) -> dict:
     r = rows.get(rid)
     if not r:
-        return {"label": "TBD", "team": None, "seed": None, "resolved": False}
-    return {"label": r["team"], "team": r["team"], "seed": None, "resolved": True}
+        return {"label": "TBD", "team": None, "record": "", "seed": None, "resolved": False}
+    return {"label": r["team"], "team": r["team"], "record": r["record"],
+            "seed": None, "resolved": True}
+
+
+def _round_games(bracket: list, round_no: int, rows: dict[int, dict]):
+    """Games for one round, straight from the bracket (t1/t2 roster ids).
+
+    The bracket is authoritative. The week's /matchups feed can still hold
+    PROVISIONAL regular-season pairings after the regular season ends (the
+    league flips to postseason a beat later), and classifying those pairs
+    produced four byes per bracket instead of two.
+    """
+    games, playing = [], set()
+    for e in bracket or []:
+        if e.get("r") != round_no:
+            continue
+        a = e.get("t1") if isinstance(e.get("t1"), int) else None
+        b = e.get("t2") if isinstance(e.get("t2"), int) else None
+        if a is None and b is None:      # both slots still TBD
+            continue
+        games.append({"away": _side(a, rows) if a else
+                      {"label": "TBD", "team": None, "record": "", "seed": None, "resolved": False},
+                      "home": _side(b, rows) if b else
+                      {"label": "TBD", "team": None, "record": "", "seed": None, "resolved": False},
+                      "away_projected": None, "home_projected": None,
+                      "unresolved": a is None or b is None})
+        playing.update(x for x in (a, b) if x)
+    return games, playing
 
 
 def build_playoff(bundle: dict) -> dict | None:
@@ -140,27 +167,35 @@ def build_playoff(bundle: dict) -> dict | None:
     if not cons:
         cons = set(rows) - champ
 
-    pairs = _week_games(bundle)
-    champ_games: list[dict] = []
-    cons_games: list[dict] = []
-    playing_champ: set[int] = set()
-    playing_cons: set[int] = set()
-    for a, b in pairs:
-        if a in champ and b in champ:
-            champ_games.append({"away": _side(a, rows), "home": _side(b, rows),
-                                "away_projected": None, "home_projected": None,
-                                "unresolved": False})
-            playing_champ.update((a, b))
-        elif a in cons and b in cons:
-            cons_games.append({"away": _side(a, rows), "home": _side(b, rows),
-                               "away_projected": None, "home_projected": None,
-                               "unresolved": False})
-            playing_cons.update((a, b))
+    round_no = max(1, min(3, week - st["first"] + 1))
+
+    # Bracket first; the week's matchup list is only a fallback (and can still
+    # be showing provisional regular-season pairings on the first playoff week).
+    bracket_wb = bundle.get("winners_bracket") or []
+    bracket_lb = bundle.get("losers_bracket") or []
+    if bracket_wb:
+        champ_games, playing_champ = _round_games(bracket_wb, round_no, rows)
+        cons_games, playing_cons = _round_games(bracket_lb, round_no, rows)
+    else:
+        pairs = _week_games(bundle)
+        champ_games, cons_games = [], []
+        playing_champ, playing_cons = set(), set()
+        for a, b in pairs:
+            if a in champ and b in champ:
+                champ_games.append({"away": _side(a, rows), "home": _side(b, rows),
+                                    "away_projected": None, "home_projected": None,
+                                    "unresolved": False})
+                playing_champ.update((a, b))
+            elif a in cons and b in cons:
+                cons_games.append({"away": _side(a, rows), "home": _side(b, rows),
+                                   "away_projected": None, "home_projected": None,
+                                   "unresolved": False})
+                playing_cons.update((a, b))
 
     def field(ids: set[int], playing: set[int]) -> list[dict]:
         ordered = sorted((rows[r] for r in ids if r in rows),
                          key=lambda r: (-r["w"], -r["pf"]))
-        return [{**r, "seed": None, "bye": r["roster_id"] not in playing,
+        return [{**r, "seed": None, "bye": (round_no == 1 and r["roster_id"] not in playing),
                  "division_winner": r["roster_id"] in div_winners} for r in ordered]
 
     field_champ = field(champ, playing_champ)
@@ -168,7 +203,6 @@ def build_playoff(bundle: dict) -> dict | None:
 
     eliminated = [{"team": rows[r]["team"]} for r in rows if r not in champ and r not in cons]
 
-    round_no = max(1, min(3, week - st["first"] + 1))
     return {
         "mode": "playoff",
         "first_playoff_week": st["first"],
