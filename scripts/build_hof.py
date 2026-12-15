@@ -146,7 +146,11 @@ def load_season(lg: dict, refresh: bool, live_week: int | None = None) -> dict:
     playoff_start = int(settings.get("playoff_week_start") or 15)
     total_weeks = int(settings.get("playoff_week_start") or 15) + 2
 
-    rosters = _get(f"/league/{lid}/rosters", f"rosters_{lid}", refresh) or []
+    # The live season's rosters carry the official season totals (wins, losses,
+    # points-for) that the standings display, and they move every week. Caching
+    # them made the record book read a mid-season snapshot and disagree with the
+    # paper's own rankings table (which is built fresh).
+    rosters = _get(f"/league/{lid}/rosters", f"rosters_{lid}", refresh or bool(live_week)) or []
     users = _get(f"/league/{lid}/users", f"users_{lid}", refresh) or []
     winners = _get(f"/league/{lid}/winners_bracket", f"wb_{lid}", refresh) or []
 
@@ -301,7 +305,8 @@ def _stub_blurb(f: dict) -> str:
         bits.append("no title")
     if f.get("best_finish"):
         bits.append(f"best finish {f['best_finish']}")
-    tail = "A career the ledger can defend." if f["pct"] >= 0.5 else "The ledger is less kind."
+    pct = f.get("pct", f.get("win_pct", 0.0))
+    tail = "A career the ledger can defend." if pct >= 0.5 else "The ledger is less kind."
     return f"{', '.join(bits)}. {tail}"
 
 
@@ -587,9 +592,18 @@ def compute(seasons_raw: list[dict], refresh: bool) -> dict:
                 acc = row.pop("_live", None)
                 if not acc:
                     continue
-                row["w"], row["l"], row["t"] = acc["w"], acc["l"], acc["t"]
-                row["pf"], row["pa"] = acc["pf"], acc["pa"]
-                row["weeks"] = acc["w"] + acc["l"] + acc["t"]
+                rebuilt_games = acc["w"] + acc["l"] + acc["t"]
+                own_games = int(row.get("w") or 0) + int(row.get("l") or 0) + int(row.get("t") or 0)
+                if own_games >= rebuilt_games:
+                    # Sleeper's season total has settled and is what the standings
+                    # (and this paper's own rankings table) display. Keep it: the
+                    # two must not disagree — the rebuild below is a fallback for
+                    # the window where roster settings still lag a finished week.
+                    row["weeks"] = own_games
+                else:
+                    row["w"], row["l"], row["t"] = acc["w"], acc["l"], acc["t"]
+                    row["pf"], row["pa"] = acc["pf"], acc["pa"]
+                    row["weeks"] = rebuilt_games
 
         # ---- playoff finale from bracket
         champ_rid = runner_rid = None
@@ -1086,6 +1100,25 @@ def compute(seasons_raw: list[dict], refresh: bool) -> dict:
     best_record = max(pool, key=lambda r: (r["w"] - r["l"]))
     worst_record = min(pool, key=lambda r: (r["w"] - r["l"]))
 
+    # MAX-TYPE season records can break DURING the season — points and wins only
+    # go up. Excluding the live season meant a record set in week 14 stayed
+    # invisible until the following autumn (Most Points, One Season was broken
+    # at 1875.0 in 2026 and the book still read 1864.2 from 2022).
+    # MIN-TYPE records stay on completed seasons: a half-played year would
+    # otherwise win "Fewest Points, One Season" every September.
+    live_season = str(seasons_out[-1]["season"])
+    live_rows = [r for r in season_totals if str(r["season"]) == live_season]
+    live_weeks = seasons_out[-1].get("weeks_played") or 0
+    best_season_live = best_record_live = False
+    if live_rows:
+        live_best = max(live_rows, key=lambda r: r["pf"])
+        if live_best["pf"] > best_season["pf"]:
+            best_season, best_season_live = live_best, True
+        live_rec = max(live_rows, key=lambda r: (r["w"] - r["l"]))
+        if (live_rec["w"] - live_rec["l"]) > (best_record["w"] - best_record["l"]):
+            best_record, best_record_live = live_rec, True
+    live_note = f" · in progress (to Week {live_weeks})" if live_weeks else " · in progress"
+
     # playoff upsets (winner was seeded worse than the loser)
     upsets = []
     for g in games:
@@ -1171,11 +1204,11 @@ def compute(seasons_raw: list[dict], refresh: bool) -> dict:
         {"label": "Fewest Points In A Win", "value": f"{side(fp_win)[2]:.1f}", "holder": side(fp_win)[0],
          "detail": f"{fp_win['season']} · Week {fp_win['week']} · beat {side(fp_win)[3]}"},
         {"label": "Most Points, One Season", "value": f"{best_season['pf']:.1f}", "holder": best_season["manager"],
-         "detail": f"{best_season['season']} · {best_season['w']}-{best_season['l']}"},
+         "detail": f"{best_season['season']} · {best_season['w']}-{best_season['l']}" + (live_note if best_season_live else "")},
         {"label": "Fewest Points, One Season", "value": f"{worst_season['pf']:.1f}", "holder": worst_season["manager"],
          "detail": f"{worst_season['season']} · {worst_season['w']}-{worst_season['l']}"},
         {"label": "Best Regular Season", "value": f"{best_record['w']}-{best_record['l']}", "holder": best_record["manager"],
-         "detail": f"{best_record['season']} · {best_record['pf']:.1f} PF"},
+         "detail": f"{best_record['season']} · {best_record['pf']:.1f} PF" + (live_note if best_record_live else "")},
         {"label": "Worst Regular Season", "value": f"{worst_record['w']}-{worst_record['l']}", "holder": worst_record["manager"],
          "detail": f"{worst_record['season']} · {worst_record['pf']:.1f} PF"},
         {"label": "Longest Winning Streak", "value": f"{max(mrows, key=lambda x: x['streak_w'])['streak_w']}", "holder": max(mrows, key=lambda x: x['streak_w'])["name"],

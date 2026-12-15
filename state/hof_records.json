@@ -1,5 +1,5 @@
 {
- "captured_at": "2026-12-15 15:58 UTC",
+ "captured_at": "2026-12-15 17:02 UTC",
  "season": "2026",
  "week": 14,
  "records": {
@@ -44,9 +44,9 @@
    "detail": "2025 \u00b7 Week 13 \u00b7 beat DougC71"
   },
   "Most Points, One Season": {
-   "value": "1864.2",
-   "holder": "ptoJoe",
-   "detail": "2022 \u00b7 11-3"
+   "value": "1875.4",
+   "holder": "Cashorcheckplz",
+   "detail": "2026 \u00b7 10-3 \u00b7 in progress (to Week 14)"
   },
   "Fewest Points, One Season": {
    "value": "1103.7",
@@ -84,5 +84,20 @@
    "detail": "2025 \u00b7 W17 \u00b7 beat videogameyankee 120.9\u2013105.8"
   }
  },
- "changes_announced": []
+ "changes_announced": [
+  {
+   "label": "Most Points, One Season",
+   "kind": "broken",
+   "old": {
+    "value": "1864.2",
+    "holder": "ptoJoe",
+    "detail": "2022 \u00b7 11-3"
+   },
+   "new": {
+    "value": "1875.4",
+    "holder": "Cashorcheckplz",
+    "detail": "2026 \u00b7 10-3 \u00b7 in progress (to Week 14)"
+   }
+  }
+ ]
 }
