@@ -110,9 +110,10 @@ def _week_games(bundle: dict) -> list[tuple[int, int]]:
 def _side(rid: int, rows: dict[int, dict]) -> dict:
     r = rows.get(rid)
     if not r:
-        return {"label": "TBD", "team": None, "record": "", "seed": None, "resolved": False}
+        return {"label": "TBD", "team": None, "record": "", "seed": None,
+                "resolved": False, "roster_id": None}
     return {"label": r["team"], "team": r["team"], "record": r["record"],
-            "seed": None, "resolved": True}
+            "seed": None, "resolved": True, "roster_id": rid}
 
 
 def _bracket_results(bracket: list, points: dict) -> dict:

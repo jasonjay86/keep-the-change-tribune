@@ -1,3 +1,64 @@
+{% macro motw_card(m, kicker, blurb=None, pick=None) -%}
+  <aside class="motw{% if pick is none %} playoff-preview{% endif %}">
+    <div class="kicker accent">── {{ kicker }} ──</div>
+    <div class="matchup">
+      <div class="side">
+        <div class="rank-badge">{% if m.team_a.rank %}<span class="hash">#</span>{{ m.team_a.rank }}{% else %}—{% endif %}</div>
+        <div class="team-name">{{ m.team_a.team or m.team_a.name }}</div>
+        <div class="owner-name">{{ m.team_a.name }}</div>
+        <div class="record">Record: {{ m.team_a.record }}</div>
+        {% if m.team_a.key_players %}
+        <div class="key-players">
+          <div class="key-label">Watch</div>
+          {% for p in m.team_a.key_players %}
+          <div class="player-chip">
+            <span class="player-pos">{{ p.position }}</span>
+            <span class="player-name">{{ p.name }}</span>
+            <span class="player-team">{{ p.team }}</span>
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+      </div>
+      <div class="vs">
+        <div class="versus">vs.</div>
+        {% if m.status == 'preview' %}
+          <div class="status-pill">PREVIEW</div>
+        {% endif %}
+      </div>
+      <div class="side">
+        <div class="rank-badge">{% if m.team_b.rank %}<span class="hash">#</span>{{ m.team_b.rank }}{% else %}—{% endif %}</div>
+        <div class="team-name">{{ m.team_b.team or m.team_b.name }}</div>
+        <div class="owner-name">{{ m.team_b.name }}</div>
+        <div class="record">Record: {{ m.team_b.record }}</div>
+        {% if m.team_b.key_players %}
+        <div class="key-players">
+          <div class="key-label">Watch</div>
+          {% for p in m.team_b.key_players %}
+          <div class="player-chip">
+            <span class="player-pos">{{ p.position }}</span>
+            <span class="player-name">{{ p.name }}</span>
+            <span class="player-team">{{ p.team }}</span>
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+      </div>
+    </div>
+    {% if blurb %}<p class="motw-blurb">{{ blurb }}</p>{% endif %}
+
+    {% if pick and pick.favorite and pick.favorite != "—" and pick.spread is not none %}
+    <div class="tribune-pick">
+      <div class="pick-label">── Tribune Pick ──</div>
+      <div class="pick-line">
+        <span class="pick-team">{{ pick.favorite }}</span>
+        <span class="pick-spread">{% if pick.spread < 0 %}{{ pick.spread }}{% elif pick.spread > 0 %}+{{ pick.spread }}{% else %}PK{% endif %}</span>
+      </div>
+      {% if pick.blurb %}<p class="pick-blurb">{{ pick.blurb }}</p>{% endif %}
+    </div>
+    {% endif %}
+  </aside>
+{%- endmacro %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -130,65 +191,14 @@
   {% endif %}
 
   {% if matchup_of_week %}
-  <aside class="motw">
-    <div class="kicker accent">── Matchup of the Week ──</div>
-    <div class="matchup">
-      <div class="side">
-        <div class="rank-badge">{% if matchup_of_week.team_a.rank %}<span class="hash">#</span>{{ matchup_of_week.team_a.rank }}{% else %}—{% endif %}</div>
-        <div class="team-name">{{ matchup_of_week.team_a.team or matchup_of_week.team_a.name }}</div>
-        <div class="owner-name">{{ matchup_of_week.team_a.name }}</div>
-        <div class="record">Record: {{ matchup_of_week.team_a.record }}</div>
-        {% if matchup_of_week.team_a.key_players %}
-        <div class="key-players">
-          <div class="key-label">Watch</div>
-          {% for p in matchup_of_week.team_a.key_players %}
-          <div class="player-chip">
-            <span class="player-pos">{{ p.position }}</span>
-            <span class="player-name">{{ p.name }}</span>
-            <span class="player-team">{{ p.team }}</span>
-          </div>
-          {% endfor %}
-        </div>
-        {% endif %}
-      </div>
-      <div class="vs">
-        <div class="versus">vs.</div>
-        {% if matchup_of_week.status == 'preview' %}
-          <div class="status-pill">PREVIEW</div>
-        {% endif %}
-      </div>
-      <div class="side">
-        <div class="rank-badge">{% if matchup_of_week.team_b.rank %}<span class="hash">#</span>{{ matchup_of_week.team_b.rank }}{% else %}—{% endif %}</div>
-        <div class="team-name">{{ matchup_of_week.team_b.team or matchup_of_week.team_b.name }}</div>
-        <div class="owner-name">{{ matchup_of_week.team_b.name }}</div>
-        <div class="record">Record: {{ matchup_of_week.team_b.record }}</div>
-        {% if matchup_of_week.team_b.key_players %}
-        <div class="key-players">
-          <div class="key-label">Watch</div>
-          {% for p in matchup_of_week.team_b.key_players %}
-          <div class="player-chip">
-            <span class="player-pos">{{ p.position }}</span>
-            <span class="player-name">{{ p.name }}</span>
-            <span class="player-team">{{ p.team }}</span>
-          </div>
-          {% endfor %}
-        </div>
-        {% endif %}
-      </div>
-    </div>
-    {% if motw_blurb %}<p class="motw-blurb">{{ motw_blurb }}</p>{% endif %}
+  {{ motw_card(matchup_of_week, "Matchup of the Week", motw_blurb, pick) }}
+  {% endif %}
 
-    {% if pick and pick.favorite and pick.favorite != "—" and pick.spread is not none %}
-    <div class="tribune-pick">
-      <div class="pick-label">── Tribune Pick ──</div>
-      <div class="pick-line">
-        <span class="pick-team">{{ pick.favorite }}</span>
-        <span class="pick-spread">{% if pick.spread < 0 %}{{ pick.spread }}{% elif pick.spread > 0 %}+{{ pick.spread }}{% else %}PK{% endif %}</span>
-      </div>
-      {% if pick.blurb %}<p class="pick-blurb">{{ pick.blurb }}</p>{% endif %}
-    </div>
-    {% endif %}
-  </aside>
+  {# Playoff previews: championship bracket only, at most two, dressed as the Matchup of the Week #}
+  {% if playoff_previews %}
+  {% for pv in playoff_previews %}
+  {{ motw_card(pv, pv.label) }}
+  {% endfor %}
   {% endif %}
 </section>
 

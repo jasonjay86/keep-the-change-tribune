@@ -679,6 +679,50 @@ def _build_motw(motw, motw_status, matchups, rosters_by_id, raw_by_id, players_i
         payload["projected_favorite"] = proj_favorite  # "team_a" or "team_b"
     return payload
 
+_ROUND_NAME = {1: "Quarterfinal", 2: "Semifinal", 3: "Final"}
+
+
+def _build_playoff_previews(result, bundle):
+    """The championship-bracket games of this round, dressed as Matchup-of-the-
+    Week cards for the paper. Never more than two: placement games (3rd/5th)
+    and the toilet bowl are reported in the bracket, not previewed."""
+    playoff = result.get("playoff") or {}
+    games = (playoff.get("games") or [])[:2]
+    rows = {r["roster_id"]: r for r in result.get("rankings") or []}
+    raw_by_id = {r["roster_id"]: r for r in bundle.get("rosters") or []}
+    players_index = bundle.get("players_index") or {}
+    current_matchups = bundle.get("matchups") or []
+    base = _ROUND_NAME.get(playoff.get("round"), "Playoff")
+
+    def side(row):
+        rid = row["roster_id"]
+        owner = row.get("owner") or {}
+        return {
+            "name":   owner.get("display_name"),
+            "team":   owner.get("team_name"),
+            "rank":   row.get("rank"),
+            "score":  row.get("power_score"),
+            "record": f"{row['wins']}-{row['losses']}" + (f"-{row['ties']}" if row.get("ties") else ""),
+            "key_players": pick_key_players(raw_by_id.get(rid) or {}, current_matchups,
+                                            players_index, n=2),
+        }
+
+    out = []
+    for i, g in enumerate(games):
+        a = rows.get((g.get("away") or {}).get("roster_id"))
+        b = rows.get((g.get("home") or {}).get("roster_id"))
+        if not a or not b:
+            continue
+        out.append({
+            "label": base if len(games) == 1 else f"{base} {i + 1}",
+            "status": "preview",
+            "provisional": bool(g.get("provisional")),
+            "team_a": side(a),
+            "team_b": side(b),
+        })
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--in", dest="inp", default="data.json")
@@ -716,6 +760,10 @@ def main():
                                             .get("playoff_week_start", 15)) - 1
         result["playoff"] = build_playoff(bundle)
         result["matchup_of_week"] = None
+        # The paper previews the championship bracket like the Matchup of the
+        # Week — two cards at most; the bowl and placement games stay in the
+        # bracket block.
+        result["playoff_previews"] = _build_playoff_previews(result, bundle)
         if result["playoff"]:
             print(f"[power_rankings] playoff mode: round "
                   f"{result['playoff']['round']}/{result['playoff']['rounds_total']}, "
