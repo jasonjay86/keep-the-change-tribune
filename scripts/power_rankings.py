@@ -224,9 +224,15 @@ def pick_key_players(roster: dict, matchups_for_week: list, players_index: dict,
     elif starter_projections:
         # Pre-game week — rank by PROJECTED points, not lineup order.
         # This surfaces the actual top-projected players (e.g., a hot
-        # WR3 over a mediocre QB1) instead of always QB+RB1.
+        # WR3 over a mediocre QB1) instead of always QB+RB1. Players
+        # Sleeper has flagged out are not "players to watch".
+        pool = [pid for pid in starters
+                if (players_index.get(pid) or {}).get("injury") not in ("Out", "IR", "PUP", "Sus")
+                and (starter_projections.get(pid) or 0) > 0]
+        if not pool:
+            pool = list(starters)
         indexed = sorted(
-            enumerate(starters),
+            enumerate(pool),
             key=lambda ix: (-starter_projections.get(ix[1], 0.0), ix[0]),
         )
         top_ids = [pid for _, pid in indexed[:n]]
@@ -244,7 +250,8 @@ def pick_key_players(roster: dict, matchups_for_week: list, players_index: dict,
             "name":      info["name"],
             "position":  info["position"],
             "team":      info["team"],
-            "points":    round(starter_scores.get(pid, 0.0), 1),
+            "points":    round(starter_scores.get(pid, 0.0)
+                               or (starter_projections or {}).get(pid, 0.0), 1),
             "years_exp": info.get("years_exp"),  # 0 = rookie, 1+ = experienced; None = unknown
             "age":       info.get("age"),
         })
@@ -694,32 +701,45 @@ def _build_playoff_previews(result, bundle):
     current_matchups = bundle.get("matchups") or []
     base = _ROUND_NAME.get(playoff.get("round"), "Playoff")
 
-    def side(row):
+    def side(row, proj_row):
         rid = row["roster_id"]
         owner = row.get("owner") or {}
+        proj_pts = (proj_row or {}).get("projected_points")
         return {
             "name":   owner.get("display_name"),
             "team":   owner.get("team_name"),
             "rank":   row.get("rank"),
             "score":  row.get("power_score"),
             "record": f"{row['wins']}-{row['losses']}" + (f"-{row['ties']}" if row.get("ties") else ""),
+            # Rank by PROJECTED points — the paper names the players who are
+            # expected to decide the game, not simply the QB and RB1.
             "key_players": pick_key_players(raw_by_id.get(rid) or {}, current_matchups,
-                                            players_index, n=2),
+                                            players_index, n=2,
+                                            starter_projections=(proj_row or {}).get("starter_projected_points") or {}),
+            **({"projected_points": round(proj_pts, 2)} if isinstance(proj_pts, (int, float)) else {}),
         }
 
+    rows_by_rid = {m.get("roster_id"): m for m in current_matchups}
     out = []
     for i, g in enumerate(games):
         a = rows.get((g.get("away") or {}).get("roster_id"))
         b = rows.get((g.get("home") or {}).get("roster_id"))
         if not a or not b:
             continue
-        out.append({
+        pa = rows_by_rid.get(a["roster_id"])
+        pb = rows_by_rid.get(b["roster_id"])
+        card = {
             "label": base if len(games) == 1 else f"{base} {i + 1}",
             "status": "preview",
             "provisional": bool(g.get("provisional")),
-            "team_a": side(a),
-            "team_b": side(b),
-        })
+            "team_a": side(a, pa),
+            "team_b": side(b, pb),
+        }
+        p_a, p_b = (pa or {}).get("projected_points"), (pb or {}).get("projected_points")
+        if isinstance(p_a, (int, float)) and isinstance(p_b, (int, float)) and p_a != p_b:
+            card["projected_spread"] = round(abs(p_a - p_b), 2)
+            card["projected_favorite"] = "team_a" if p_a > p_b else "team_b"
+        out.append(card)
     return out
 
 

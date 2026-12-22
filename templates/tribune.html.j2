@@ -1,5 +1,5 @@
-{% macro motw_card(m, kicker, blurb=None, pick=None) -%}
-  <aside class="motw{% if pick is none %} playoff-preview{% endif %}">
+{% macro motw_card(m, kicker, blurb=None, pick=None, preview=False) -%}
+  <aside class="motw{% if preview %} playoff-preview{% endif %}">
     <div class="kicker accent">── {{ kicker }} ──</div>
     <div class="matchup">
       <div class="side">
@@ -47,12 +47,14 @@
     </div>
     {% if blurb %}<p class="motw-blurb">{{ blurb }}</p>{% endif %}
 
-    {% if pick and pick.favorite and pick.favorite != "—" and pick.spread is not none %}
+    {% if pick and pick.favorite and pick.favorite != "—" and (pick.spread is not none or pick.blurb) %}
     <div class="tribune-pick">
       <div class="pick-label">── Tribune Pick ──</div>
       <div class="pick-line">
         <span class="pick-team">{{ pick.favorite }}</span>
+        {% if pick.spread is not none %}
         <span class="pick-spread">{% if pick.spread < 0 %}{{ pick.spread }}{% elif pick.spread > 0 %}+{{ pick.spread }}{% else %}PK{% endif %}</span>
+        {% endif %}
       </div>
       {% if pick.blurb %}<p class="pick-blurb">{{ pick.blurb }}</p>{% endif %}
     </div>
@@ -197,7 +199,7 @@
   {# Playoff previews: championship bracket only, at most two, dressed as the Matchup of the Week #}
   {% if playoff_previews %}
   {% for pv in playoff_previews %}
-  {{ motw_card(pv, pv.label) }}
+  {{ motw_card(pv, pv.label, pv.blurb, pv.pick, true) }}
   {% endfor %}
   {% endif %}
 </section>

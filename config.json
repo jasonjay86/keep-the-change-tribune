@@ -10,7 +10,7 @@
     "provider": "openai-compatible",
     "model": "deepseek-flash",
     "base_url": "https://api.deepseek.com/v1",
-    "max_tokens": 3500,
+    "max_tokens": 4500,
     "personal_bits": 2
   },
   "weights": {

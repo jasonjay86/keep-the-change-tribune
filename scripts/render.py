@@ -53,6 +53,20 @@ def build_context(rankings: dict, commentary: dict | None, site_cfg: dict,
     ]
     closing = (commentary or {}).get("closing")
 
+    # Playoff preview cards: attach the model's per-game blurb and pick.
+    preview_blurbs = (commentary or {}).get("preview_blurbs") or []
+    previews = []
+    for i, p in enumerate(rankings.get("playoff_previews") or []):
+        card = dict(p)
+        got = next((x for x in preview_blurbs
+                    if isinstance(x, dict) and x.get("label") == p.get("label")), None)
+        if got is None and i < len(preview_blurbs) and isinstance(preview_blurbs[i], dict):
+            got = preview_blurbs[i]
+        if got:
+            card["blurb"] = got.get("blurb")
+            card["pick"] = got.get("pick")
+        previews.append(card)
+
     return {
         "site_title":       site_cfg["site_title"],
         "tagline":          site_cfg.get("tagline", ""),
@@ -61,7 +75,7 @@ def build_context(rankings: dict, commentary: dict | None, site_cfg: dict,
         "season_type":      season_type,
         "rankings":         rankings["rankings"],
         "matchup_of_week":  rankings.get("matchup_of_week"),
-        "playoff_previews": rankings.get("playoff_previews") or [],
+        "playoff_previews": previews,
         "lede":             lede,
         "motw_blurb":       motw_blurb,
         "pick":             pick,

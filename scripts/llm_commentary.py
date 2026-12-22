@@ -230,6 +230,21 @@ OUTPUT — strict JSON, exact shape:
                                   or even that confident. Just sound
                                   like a guy with an opinion, calling
                                   the game.)
+- preview_blurbs: ARRAY — ONLY when the data includes `playoff_previews`.
+                    One object per preview, same order, same `label`:
+                    {"label": str (verbatim),
+                     "blurb": str (~40 words, plain prose previewing THIS
+                               game: what is at stake, who has the edge,
+                               and the players to watch — name the men
+                               in key_players, they are the top-projected
+                               scorers),
+                     "pick": {"favorite": str (one of the two team
+                               names), "spread": number (NEGATIVE for the
+                               pick), "blurb": str (~25 words)}}
+                    These are knockout games: the winner advances.
+                    `projected_points` / `projected_spread` are supplied —
+                    use them as the baseline, do not invent a number.
+                    Do NOT include the toilet bowl or placement games.
 - rankings_blurb: STRING, plain prose, ~90 words. NO bios. Talk about
                     the **power score** (the composite number from 40-100
                     that ranks the team — see `power_score` in the data),
@@ -508,6 +523,31 @@ def build_user_prompt(rankings: dict, site_cfg: dict, context: dict,
                 "byes": _cons.get("byes") or [],
                 "teams": [t.get("team") for t in _cons.get("teams") or []],
             }
+
+    # Preview cards: the championship bracket's games this round, one blurb
+    # and one Tribune pick each (playoff_previews built by power_rankings).
+    previews = rankings.get("playoff_previews") or []
+    if previews:
+        def _pv_side(s):
+            return {
+                "team": s.get("team"), "name": s.get("name"),
+                "record": s.get("record"),
+                "projected_points": s.get("projected_points"),
+                "key_players": [{"name": k.get("name"), "position": k.get("position"),
+                                 "team": k.get("team"), "points": k.get("points")}
+                                for k in s.get("key_players") or []],
+            }
+
+        payload["playoff_previews"] = [
+            {
+                "label": p.get("label"),
+                "team_a": _pv_side(p.get("team_a") or {}),
+                "team_b": _pv_side(p.get("team_b") or {}),
+                "projected_spread": p.get("projected_spread"),
+                "projected_favorite": p.get("projected_favorite"),
+            }
+            for p in previews
+        ]
 
     # Last-week recap payload — pulled from rankings.json (built by
     # power_rankings._build_last_week_results from fetch_sleeper.py's
@@ -1068,8 +1108,16 @@ def main():
     def _field_count(c):
         return len([k for k in c if c.get(k)]) if isinstance(c, dict) else 0
 
+    expect_previews = bool(rankings.get("playoff_previews"))
+
     def _needs_retry(c):
-        return _field_count(c) < 5
+        if _field_count(c) < 5:
+            return True
+        # A playoff edition needs a blurb + pick per preview card; the model
+        # sometimes emits the six base fields and forgets preview_blurbs.
+        if expect_previews and not (isinstance(c, dict) and c.get("preview_blurbs")):
+            return True
+        return False
 
     if _needs_retry(commentary):
         for attempt in range(1, 3):
@@ -1121,6 +1169,12 @@ def main():
     # If the LLM also left pick=null for any reason, also fill from fallback
     if commentary.get("pick") is None:
         commentary["pick"] = _fallback_pick(rankings, commentary)
+
+    # Preview cards (playoff bracket): each needs a blurb and a pick. Fill
+    # whatever the model left out from the projections so a card is never
+    # published half-dressed.
+    commentary["preview_blurbs"] = _normalise_preview_blurbs(
+        commentary.get("preview_blurbs"), rankings)
 
     # Deterministic score check: the model sometimes substitutes the
     # biggest_blowout MARGIN for a team's score (2026-11-03, Week 9:
@@ -1281,6 +1335,60 @@ def check_scores(commentary: dict, rankings: dict) -> list[str]:
             if not _pair_matches(a, b, real):
                 bad.append(f"{field}: {m.group(0)}")
     return bad
+
+
+def _normalise_preview_blurbs(blurbs, rankings: dict) -> list:
+    """One {label, blurb, pick} per playoff preview, in rankings order.
+
+    The model is asked for both; anything it leaves out is filled from the
+    projections (favourite = higher projected total) so a card is never
+    published with a blank line or no pick.
+    """
+    previews = (rankings or {}).get("playoff_previews") or []
+    if not previews:
+        return []
+    by_label = {}
+    if isinstance(blurbs, list):
+        for b in blurbs:
+            if isinstance(b, dict) and b.get("label"):
+                by_label[str(b["label"]).strip().lower()] = b
+    out = []
+    for i, p in enumerate(previews):
+        a, b = p.get("team_a") or {}, p.get("team_b") or {}
+        got = by_label.get(str(p.get("label") or "").strip().lower()) or {}
+        if not got and isinstance(blurbs, list) and i < len(blurbs) and isinstance(blurbs[i], dict):
+            got = blurbs[i]
+        pa, pb = a.get("projected_points"), b.get("projected_points")
+        fav_side = p.get("projected_favorite")
+        if fav_side not in ("team_a", "team_b"):
+            fav_side = "team_a" if (pa or 0) >= (pb or 0) else "team_b"
+        fav = a if fav_side == "team_a" else b
+        spread = p.get("projected_spread")
+        if not isinstance(spread, (int, float)) or not spread:
+            spread = 3.0
+        spread = float(spread)
+        fav_name = fav.get("team") or fav.get("name") or fav_side
+
+        blurb = got.get("blurb") if isinstance(got.get("blurb"), str) else ""
+        if len(blurb.strip()) < 20:
+            blurb = (
+                f"{a.get('team')} ({a.get('record')}) meet {b.get('team')} ({b.get('record')}) "
+                f"for a place in the next round. The projections make {fav_name} the side to "
+                f"beat, by {spread:.1f}."
+            )
+        pick = got.get("pick") if isinstance(got.get("pick"), dict) else {}
+        pfav = pick.get("favorite")
+        if not isinstance(pfav, str) or not pfav.strip():
+            pfav = fav_name
+        pspread = pick.get("spread")
+        if not isinstance(pspread, (int, float)):
+            pspread = -spread if pfav.strip().lower() == str(fav_name).strip().lower() else spread
+        pblurb = pick.get("blurb") if isinstance(pick.get("blurb"), str) else ""
+        if len(pblurb.strip()) < 10:
+            pblurb = f"The Tribune takes {pfav} to advance."
+        out.append({"label": p.get("label"), "blurb": blurb.strip(),
+                    "pick": {"favorite": pfav.strip(), "spread": pspread, "blurb": pblurb.strip()}})
+    return out
 
 
 def _fallback_pick(rankings: dict, commentary: dict) -> dict | None:
