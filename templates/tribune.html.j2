@@ -82,6 +82,9 @@
   <aside class="bracket">
     <div class="rb-kicker">── The Bracket ──</div>
     <div class="bracket-round">Round {{ playoff.round }} of {{ playoff.rounds_total }} · Week {{ playoff.week }}</div>
+    {% if playoff.provisional %}
+    <div class="bracket-proj">Projected from last week's results — Sleeper has not posted these semifinals yet.</div>
+    {% endif %}
 
     {% if playoff.games %}
     <div class="bracket-games">

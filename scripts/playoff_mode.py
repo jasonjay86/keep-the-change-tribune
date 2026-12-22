@@ -115,30 +115,66 @@ def _side(rid: int, rows: dict[int, dict]) -> dict:
             "seed": None, "resolved": True}
 
 
-def _round_games(bracket: list, round_no: int, rows: dict[int, dict]):
+def _bracket_results(bracket: list, points: dict) -> dict:
+    """Winner/loser for every bracket game whose two sides both have a score."""
+    out = {}
+    for e in bracket or []:
+        a, b = e.get("t1"), e.get("t2")
+        if not isinstance(a, int) or not isinstance(b, int):
+            continue
+        pa, pb = points.get(a), points.get(b)
+        if pa is None or pb is None or pa == pb:
+            continue
+        out[e.get("m")] = {"winner": a if pa > pb else b, "loser": b if pa > pb else a}
+    return out
+
+
+def _slot(e: dict, key: str, results: dict):
+    """Roster id for a bracket slot. Second value: inferred from a result
+    Sleeper has not yet written into the bracket (it fills t1/t2 only once the
+    league flips to post-season)."""
+    v = e.get(key)
+    if isinstance(v, int):
+        return v, False
+    ref = e.get(f"{key}_from") or {}
+    if "w" in ref and ref["w"] in results:
+        return results[ref["w"]]["winner"], True
+    if "l" in ref and ref["l"] in results:
+        return results[ref["l"]]["loser"], True
+    return None, False
+
+
+def _round_games(bracket: list, round_no: int, rows: dict[int, dict], results: dict | None = None):
     """Games for one round, straight from the bracket (t1/t2 roster ids).
 
     The bracket is authoritative. The week's /matchups feed can still hold
     PROVISIONAL regular-season pairings after the regular season ends (the
     league flips to postseason a beat later), and classifying those pairs
     produced four byes per bracket instead of two.
+
+    Placement games (p=3, p=5) are skipped: they are not the title path.
     """
-    games, playing = [], set()
+    results = results or {}
+    games, playing, inferred = [], set(), False
     for e in bracket or []:
         if e.get("r") != round_no:
             continue
-        a = e.get("t1") if isinstance(e.get("t1"), int) else None
-        b = e.get("t2") if isinstance(e.get("t2"), int) else None
+        if e.get("p") not in (None, 1):
+            continue
+        a, a_from = _slot(e, "t1", results)
+        b, b_from = _slot(e, "t2", results)
         if a is None and b is None:      # both slots still TBD
             continue
+        inferred = inferred or a_from or b_from
         games.append({"away": _side(a, rows) if a else
                       {"label": "TBD", "team": None, "record": "", "seed": None, "resolved": False},
                       "home": _side(b, rows) if b else
                       {"label": "TBD", "team": None, "record": "", "seed": None, "resolved": False},
                       "away_projected": None, "home_projected": None,
-                      "unresolved": a is None or b is None})
+                      "unresolved": a is None or b is None,
+                      "provisional": bool(a_from or b_from)})
         playing.update(x for x in (a, b) if x)
-    return games, playing
+    return games, playing, inferred
 
 
 def build_playoff(bundle: dict) -> dict | None:
@@ -173,9 +209,16 @@ def build_playoff(bundle: dict) -> dict | None:
     # be showing provisional regular-season pairings on the first playoff week).
     bracket_wb = bundle.get("winners_bracket") or []
     bracket_lb = bundle.get("losers_bracket") or []
+    champ_inferred = cons_inferred = False
     if bracket_wb:
-        champ_games, playing_champ = _round_games(bracket_wb, round_no, rows)
-        cons_games, playing_cons = _round_games(bracket_lb, round_no, rows)
+        # Last week's scores decide who advances; Sleeper only writes the
+        # winners into the bracket once it flips the league to post-season.
+        pts = {int(m["roster_id"]): float(m.get("points") or 0)
+               for m in bundle.get("last_week_matchups") or [] if m.get("roster_id") is not None}
+        champ_games, playing_champ, champ_inferred = _round_games(
+            bracket_wb, round_no, rows, _bracket_results(bracket_wb, pts))
+        cons_games, playing_cons, cons_inferred = _round_games(
+            bracket_lb, round_no, rows, _bracket_results(bracket_lb, pts))
     else:
         pairs = _week_games(bundle)
         champ_games, cons_games = [], []
@@ -211,6 +254,7 @@ def build_playoff(bundle: dict) -> dict | None:
         "rounds_total": 3,
         "week": week,
         "show_seeds": False,          # Sleeper's pairings don't map to a clean 1-6
+        "provisional": bool(champ_inferred or cons_inferred),
         "seeds": field_champ,         # the field, ordered by record
         "byes": [{"seed": None, "team": s["team"]} for s in field_champ if s["bye"]],
         "games": champ_games,

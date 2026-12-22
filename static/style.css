@@ -1031,3 +1031,14 @@ html, body {
   margin: 2px 0 4px;
   line-height: 1.5;
 }
+
+/* Provisional-semifinal note: the matchups are arithmetic from last week's
+   scores, not a published bracket — say so, quietly. */
+.bracket-proj {
+  text-align: center;
+  font-family: "Old Standard TT", serif;
+  font-style: italic;
+  font-size: 12px;
+  color: var(--ink-faded);
+  margin: -6px 0 10px;
+}

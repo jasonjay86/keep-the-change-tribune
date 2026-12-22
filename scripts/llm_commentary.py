@@ -156,6 +156,9 @@ PLAYOFF MODE — WHEN `playoff` IS PRESENT, IT IS THE STORY:
   sentence or two — who is bowling, who has the bye, and what the 1.01 is
   worth. Treat tanking-for-the-pick jokes as fair game; treat the teams as
   alive.
+- If `playoff.provisional` is true, this round's matchups were worked out
+  from last week's scores — Sleeper has not posted them yet. Preview them
+  normally (they are right), but do not call them officially set.
 - If `playoff.eliminated` is empty it means every team is still playing
   something. Do not invent a "season over" line.
 - `lede.body` recaps LAST WEEK if results are supplied, otherwise previews
@@ -490,6 +493,7 @@ def build_user_prompt(rankings: dict, site_cfg: dict, context: dict,
                 for g in playoff.get("games") or []
             ],
             "eliminated": [e.get("team") for e in playoff.get("eliminated") or []],
+            "provisional": bool(playoff.get("provisional")),
         }
         _cons = playoff.get("consolation")
         if _cons:
