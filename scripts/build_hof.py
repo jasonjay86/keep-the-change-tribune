@@ -152,7 +152,10 @@ def load_season(lg: dict, refresh: bool, live_week: int | None = None) -> dict:
     # paper's own rankings table (which is built fresh).
     rosters = _get(f"/league/{lid}/rosters", f"rosters_{lid}", refresh or bool(live_week)) or []
     users = _get(f"/league/{lid}/users", f"users_{lid}", refresh) or []
-    winners = _get(f"/league/{lid}/winners_bracket", f"wb_{lid}", refresh) or []
+    # The live season's bracket is not published until post-season and then
+    # changes each round — a stale cache reads as "nobody made the playoffs"
+    # and silently drops this year's appearances from manager totals.
+    winners = _get(f"/league/{lid}/winners_bracket", f"wb_{lid}", refresh or bool(live_week)) or []
 
     # Recent weeks are volatile: Sleeper keeps applying stat corrections to a
     # week after it "ends", so a payload cached mid-game freezes a wrong score
