@@ -66,7 +66,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{ site_title }} — Week {{ week }} Edition</title>
+<title>{{ site_title }} — {% if season_over %}Final Edition{% else %}Week {{ week }} Edition{% endif %}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=Old+Standard+TT:ital,wght@0,400;0,700;1,400&family=UnifrakturMaguntia&display=swap" rel="stylesheet">
@@ -76,7 +76,7 @@
 <div class="paper">
 
 <header class="masthead">
-  <div class="edition-line">Vol. {{ season }} · No. {{ issue }} · {{ season_type|capitalize }} Season Edition · Week {{ week }}</div>
+  <div class="edition-line">Vol. {{ season }} · No. {{ issue }} · {% if season_over %}Final Edition · Season in Review{% else %}{{ season_type|capitalize }} Season Edition · Week {{ week }}{% endif %}</div>
   <h1 class="title">{{ site_title }}</h1>
   <div class="subtitle">{{ tagline }}</div>
   <div class="rule rule-double"></div>
@@ -197,6 +197,51 @@
   {% endif %}
 
   {# Playoff previews: championship bracket only, at most two, dressed as the Matchup of the Week #}
+  {% if season_over and season_recap %}
+  <aside class="recap">
+    <div class="kicker accent">── The Season in Review ──</div>
+    {% if season_recap.complete %}
+    <p class="recap-champ">Champion: <strong>{{ season_recap.champion }}</strong>{% if season_recap.champion_team and season_recap.champion_team != season_recap.champion %} ({{ season_recap.champion_team }}){% endif %}{% if season_recap.champion_record %} — {{ season_recap.champion_record }}{% endif %}{% if season_recap.final_score %}, {{ season_recap.final_score }} over {{ season_recap.runner_up }}{% endif %}{% if season_recap.champion_seed %}, from the {{ season_recap.champion_seed }}-seed{% endif %}{% if season_recap.champion_titles == 1 %}. First title.{% elif season_recap.champion_titles %} Title No. {{ season_recap.champion_titles }}.{% endif %}</p>
+    {% endif %}
+    {% if recap_blurb %}<p class="motw-blurb">{{ recap_blurb }}</p>{% endif %}
+
+    {% if season_recap.records_broken %}
+    <div class="recap-block">
+      <div class="recap-label">Records Broken</div>
+      <ul class="recap-list">
+        {% for r in season_recap.records_broken %}
+        <li><span class="recap-val">{{ r.value }}</span> {{ r.label }} — {{ r.holder }} <em>{{ r.detail }}</em></li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+
+    {% set b = season_recap.bests %}
+    <div class="recap-block">
+      <div class="recap-label">Bests &amp; Worsts</div>
+      <div class="recap-grid">
+        {% if b.highest_week %}<div><span class="recap-stat">{{ '%.1f'|format(b.highest_week.points) }}</span><small>Highest week — {{ b.highest_week.team }}, W{{ b.highest_week.week }}</small></div>{% endif %}
+        {% if b.lowest_week %}<div><span class="recap-stat">{{ '%.1f'|format(b.lowest_week.points) }}</span><small>Lowest week — {{ b.lowest_week.team }}, W{{ b.lowest_week.week }}</small></div>{% endif %}
+        {% if b.biggest_blowout %}<div><span class="recap-stat">{{ '%.1f'|format(b.biggest_blowout.margin) }}</span><small>Biggest blowout — {{ b.biggest_blowout.winner }} over {{ b.biggest_blowout.loser }}, {{ b.biggest_blowout.score }}</small></div>{% endif %}
+        {% if b.closest_game %}<div><span class="recap-stat">{{ '%.2f'|format(b.closest_game.margin) }}</span><small>Closest finish — {{ b.closest_game.winner }} v {{ b.closest_game.loser }}, {{ b.closest_game.score }}</small></div>{% endif %}
+        {% if b.highest_game %}<div><span class="recap-stat">{{ '%.1f'|format(b.highest_game.total) }}</span><small>Highest-scoring game — {{ b.highest_game.a }} v {{ b.highest_game.b }}, W{{ b.highest_game.week }}</small></div>{% endif %}
+        {% if b.lowest_game %}<div><span class="recap-stat">{{ '%.1f'|format(b.lowest_game.total) }}</span><small>Lowest-scoring game — {{ b.lowest_game.a }} v {{ b.lowest_game.b }}, W{{ b.lowest_game.week }}</small></div>{% endif %}
+      </div>
+    </div>
+
+    <div class="recap-block">
+      <div class="recap-label">Against The Record</div>
+      <ul class="recap-list">
+        <li>League average {{ season_recap.league.avg_points }} points a week — {{ season_recap.league.avg_rank }} of {{ season_recap.league.seasons_counted }} seasons</li>
+        <li>{{ season_recap.league.weeks_150 }} weeks of 150+ points (best prior season: {{ season_recap.league.best_prior_weeks_150 }})</li>
+        {% if b.top_scorer %}<li>Top scorer: {{ b.top_scorer.manager }} — {{ '%.1f'|format(b.top_scorer.points) }}. Lowest: {{ b.lowest_scorer.manager }} — {{ '%.1f'|format(b.lowest_scorer.points) }}</li>{% endif %}
+        {% if b.weekly_medals %}<li>Most weekly high scores: {{ b.weekly_medals.manager }} ({{ b.weekly_medals.count }})</li>{% endif %}
+        <li>Top seed: {{ season_recap.league.top_seed }} ({{ season_recap.league.top_seed_record }})</li>
+      </ul>
+    </div>
+  </aside>
+  {% endif %}
+
   {% if playoff_previews %}
   {% for pv in playoff_previews %}
   {{ motw_card(pv, pv.label, pv.blurb, pv.pick, true) }}

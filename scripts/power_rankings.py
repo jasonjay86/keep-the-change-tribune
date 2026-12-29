@@ -24,7 +24,7 @@ import math
 from collections import defaultdict
 from pathlib import Path
 
-from playoff_mode import build_playoff, is_playoff_week
+from playoff_mode import build_playoff, is_playoff_week, season_is_over
 
 def load_generic_names(repo_root: Path) -> dict[str, str]:
     """
@@ -780,10 +780,14 @@ def main():
                                             .get("playoff_week_start", 15)) - 1
         result["playoff"] = build_playoff(bundle)
         result["matchup_of_week"] = None
+        # Season over (championship decided): the final edition prints a
+        # season recap in place of the preview cards.
+        result["season_over"] = season_is_over(bundle)
         # The paper previews the championship bracket like the Matchup of the
         # Week — two cards at most; the bowl and placement games stay in the
         # bracket block.
-        result["playoff_previews"] = _build_playoff_previews(result, bundle)
+        result["playoff_previews"] = ([] if result["season_over"]
+                                      else _build_playoff_previews(result, bundle))
         if result["playoff"]:
             print(f"[power_rankings] playoff mode: round "
                   f"{result['playoff']['round']}/{result['playoff']['rounds_total']}, "

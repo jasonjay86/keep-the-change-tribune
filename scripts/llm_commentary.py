@@ -230,6 +230,13 @@ OUTPUT — strict JSON, exact shape:
                                   or even that confident. Just sound
                                   like a guy with an opinion, calling
                                   the game.)
+- recap_blurb:    STRING — ONLY when the data includes `season_recap`. ~120
+                    words, plain prose, the season in review: the champion and
+                    how they won it, the records that fell, the best and worst
+                    of the year, and how the season measures against the ones
+                    before it. Use the numbers in `season_recap`; invent
+                    nothing. When `season_recap` is present the lede headline
+                    should crown the champion, not preview a game.
 - preview_blurbs: ARRAY — ONLY when the data includes `playoff_previews`.
                     One object per preview, same order, same `label`:
                     {"label": str (verbatim),
@@ -435,6 +442,9 @@ def load_hof_context(handles: list[str], max_records: int = 5) -> dict | None:
         # Changes since the last published edition. Usually empty; when it is
         # not, the record book MUST be mentioned in the Tribune.
         "record_book_changes": hof.get("record_book_changes") or [],
+        # Final edition: the season in review (champion, records broken,
+        # bests and worsts, league-history comparisons).
+        "season_recap": hof.get("season_recap"),
     }
 
 
@@ -572,6 +582,19 @@ def build_user_prompt(rankings: dict, site_cfg: dict, context: dict,
     # it, and it must never outrank the week's actual news.
     if hof:
         payload["hall_of_fame_history"] = hof
+
+    # Season over: the final edition prints a season recap in place of the
+    # Matchup of the Week.
+    if rankings.get("season_over"):
+        recap = (hof or {}).get("season_recap") if isinstance(hof, dict) else None
+        if recap:
+            payload["season_recap"] = recap
+            week_header += (
+                "SEASON OVER: the championship is decided and this is the final "
+                "edition of the year. Lead with the season, not a preview. "
+                "`season_recap` carries the champion, the records broken, the "
+                "bests and worsts, and the league-history comparisons.\n"
+            )
 
     return week_header + json.dumps(payload, indent=2)
 
@@ -1109,9 +1132,14 @@ def main():
         return len([k for k in c if c.get(k)]) if isinstance(c, dict) else 0
 
     expect_previews = bool(rankings.get("playoff_previews"))
+    expect_recap = bool(rankings.get("season_over"))
 
     def _needs_retry(c):
         if _field_count(c) < 5:
+            return True
+        if expect_recap and not (isinstance(c, dict)
+                                 and isinstance(c.get("recap_blurb"), str)
+                                 and c["recap_blurb"].strip()):
             return True
         # A playoff edition needs a blurb + pick per preview card; the model
         # sometimes emits the six base fields and forgets preview_blurbs.

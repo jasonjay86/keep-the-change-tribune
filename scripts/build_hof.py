@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import math
 import os
 import statistics
@@ -431,6 +432,133 @@ def _last_meeting(g: dict) -> str:
     win, lose = (g["a"], g["b"]) if a_won else (g["b"], g["a"])
     hi, lo = max(g["a_pts"], g["b_pts"]), min(g["a_pts"], g["b_pts"])
     return f"{g['season']} W{g['week']} · {win} {hi:.1f}–{lo:.1f}"
+
+
+def _build_season_recap(seasons_out, weekly_scores, games, records, mrows, seed_of, season_totals=None):
+    """Everything worth saying about the season that just ended.
+
+    Printed in the final edition of the year in place of the Matchup of the
+    Week: the records that fell, the bests and worsts, and where the season
+    sits against the ones before it. Built for the most recent season;
+    `complete` stays False until a champion exists.
+    """
+    if not seasons_out:
+        return None
+    last = seasons_out[-1]
+    year = last["season"]
+    champ = last.get("champion")
+    complete = bool(champ)
+
+    yr_weeks = [w for w in weekly_scores if w["season"] == year]
+    reg_weeks = [w for w in yr_weeks if not w.get("postseason")]
+    yr_games = [g for g in games if g["season"] == year]
+    reg_games = [g for g in yr_games if not g.get("postseason")]
+
+    def _pct_rank(avg):
+        avgs = {}
+        for w in weekly_scores:
+            if w.get("postseason"):
+                continue
+            avgs.setdefault(w["season"], []).append(w["points"])
+        avgs = {k: sum(v) / len(v) for k, v in avgs.items() if v}
+        if year not in avgs:
+            return None, []
+        ordered = sorted(avgs.items(), key=lambda kv: -kv[1])
+        return [k for k, _ in ordered].index(year) + 1, [{"season": k, "avg": round(v, 1)} for k, v in ordered]
+
+    avg_rank, avg_table = _pct_rank(None)
+
+    def big_weeks(season, thresh):
+        return sum(1 for w in weekly_scores
+                   if w["season"] == season and not w.get("postseason") and w["points"] >= thresh)
+
+    prior_seasons = sorted({w["season"] for w in weekly_scores if not w.get("postseason")} - {year})
+    best_prior_150 = max((big_weeks(x, 150) for x in prior_seasons), default=0)
+    best_prior_100 = max((big_weeks(x, 100) for x in prior_seasons), default=0)
+
+    bests = {}
+    if reg_weeks:
+        hi = max(reg_weeks, key=lambda w: w["points"])
+        lo = min(reg_weeks, key=lambda w: w["points"])
+        bests["highest_week"] = {"manager": hi["manager"], "team": hi.get("team") or hi["manager"],
+                                 "week": hi["week"], "points": round(hi["points"], 1)}
+        bests["lowest_week"] = {"manager": lo["manager"], "team": lo.get("team") or lo["manager"],
+                                "week": lo["week"], "points": round(lo["points"], 1)}
+    if reg_games:
+        def win_side(g):
+            return (g["a"], g["a_pts"], g["b"], g["b_pts"]) if g["a_pts"] >= g["b_pts"]                 else (g["b"], g["b_pts"], g["a"], g["a_pts"])
+        blow = max(reg_games, key=lambda g: abs(g["a_pts"] - g["b_pts"]))
+        w, wp, l, lp = win_side(blow)
+        bests["biggest_blowout"] = {"winner": w, "loser": l, "margin": round(wp - lp, 1),
+                                    "week": blow["week"], "score": f"{wp:.1f}–{lp:.1f}"}
+        close = min(reg_games, key=lambda g: abs(g["a_pts"] - g["b_pts"]))
+        w, wp, l, lp = win_side(close)
+        bests["closest_game"] = {"winner": w, "loser": l, "margin": round(wp - lp, 2),
+                                 "week": close["week"], "score": f"{wp:.1f}–{lp:.1f}"}
+        ht = max(reg_games, key=lambda g: g["a_pts"] + g["b_pts"])
+        lt = min(reg_games, key=lambda g: g["a_pts"] + g["b_pts"])
+        bests["highest_game"] = {"a": ht["a"], "b": ht["b"], "week": ht["week"],
+                                 "total": round(ht["a_pts"] + ht["b_pts"], 1)}
+        bests["lowest_game"] = {"a": lt["a"], "b": lt["b"], "week": lt["week"],
+                                "total": round(lt["a_pts"] + lt["b_pts"], 1)}
+
+        # team-level regular-season scoring this year. Prefer the official
+        # season totals (what the standings show) over re-adding the weeklies.
+        pf_by = {r["manager"]: r["pf"] for r in (season_totals or [])
+                 if r.get("season") == year and r.get("pf")}
+        if not pf_by:
+            for g in reg_games:
+                pf_by[g["a"]] = pf_by.get(g["a"], 0.0) + g["a_pts"]
+                pf_by[g["b"]] = pf_by.get(g["b"], 0.0) + g["b_pts"]
+        if pf_by:
+            top = max(pf_by.items(), key=lambda kv: kv[1])
+            bot = min(pf_by.items(), key=lambda kv: kv[1])
+            bests["top_scorer"] = {"manager": top[0], "points": round(top[1], 1)}
+            bests["lowest_scorer"] = {"manager": bot[0], "points": round(bot[1], 1)}
+
+        # weekly medals
+        medals = {}
+        by_week = {}
+        for w in reg_weeks:
+            by_week.setdefault(w["week"], []).append(w)
+        for wk, rows in by_week.items():
+            m = max(rows, key=lambda r: r["points"])
+            medals[m["manager"]] = medals.get(m["manager"], 0) + 1
+        if medals:
+            hm = max(medals.items(), key=lambda kv: kv[1])
+            bests["weekly_medals"] = {"manager": hm[0], "count": hm[1]}
+
+    champ_row = next((m for m in mrows if m["name"] == champ), None)
+    return {
+        "season": year,
+        "complete": complete,
+        "champion": champ,
+        "champion_team": last.get("champion_team") or (champ_row or {}).get("team") or "",
+        "champion_record": last.get("champion_record") or "",
+        "champion_seed": seed_of.get((year, champ)) if champ else None,
+        "champion_titles": len((champ_row or {}).get("titles") or []) if champ_row else None,
+        "runner_up": last.get("runner_up"),
+        "runner_up_team": last.get("runner_up_team") or "",
+        "final_score": last.get("final_score") or "",
+        "records_broken": [{"label": r["label"], "value": r["value"], "holder": r["holder"],
+                            "detail": (re.sub(r" · in progress.*$", "", r.get("detail", ""))
+                                       if complete else r.get("detail", ""))}
+                           for r in records if str(year) in (r.get("detail") or "")],
+        "bests": bests,
+        "league": {
+            "avg_points": round(next((a["avg"] for a in avg_table if a["season"] == year), 0.0), 1),
+            "avg_rank": avg_rank,
+            "seasons_counted": len(avg_table),
+            "avg_table": avg_table[:10],
+            "weeks_150": big_weeks(year, 150),
+            "best_prior_weeks_150": best_prior_150,
+            "weeks_100": big_weeks(year, 100),
+            "best_prior_weeks_100": best_prior_100,
+            "teams": last.get("teams"),
+            "top_seed": last.get("top_seed"),
+            "top_seed_record": last.get("top_seed_record"),
+        },
+    }
 
 
 def compute(seasons_raw: list[dict], refresh: bool) -> dict:
@@ -1276,6 +1404,10 @@ def compute(seasons_raw: list[dict], refresh: bool) -> dict:
         }
     resume_blurbs = history_blurbs(blurb_facts)
 
+    # ---------- season recap (the final edition replaces the Matchup of the Week)
+    season_recap = _build_season_recap(seasons_out, weekly_scores, games, records,
+                                       mrows, seed_of, season_totals)
+
     # ---------- reigning champion
     reigning = next((s["champion"] for s in reversed(seasons_out) if s.get("champion")), None)
 
@@ -1294,6 +1426,7 @@ def compute(seasons_raw: list[dict], refresh: bool) -> dict:
         "shared_titles": sum(1 for x in seasons_out if x.get("co_champions")),
         "resume": resume,
         "resume_blurbs": resume_blurbs,
+        "season_recap": season_recap,
         "trades": trade_rows,
         "totals": {
             "seasons": len(seasons_out),

@@ -34,8 +34,21 @@ def load_record_changes(path: Path | None = None) -> list[dict]:
     return changes if isinstance(changes, list) else []
 
 
+def load_season_recap(path: Path | None = None) -> dict | None:
+    """Season recap (records broken, bests/worsts, historical context) built by
+    build_hof.py. Only printed when the season is over."""
+    p = path or HOF_PATH
+    try:
+        data = json.loads(Path(p).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    recap = data.get("season_recap")
+    return recap if isinstance(recap, dict) else None
+
+
 def build_context(rankings: dict, commentary: dict | None, site_cfg: dict,
-                   path_prefix: str = "", record_book_changes: list[dict] | None = None) -> dict:
+                   path_prefix: str = "", record_book_changes: list[dict] | None = None,
+                   season_recap: dict | None = None) -> dict:
     wk = rankings.get("week")
     season = rankings.get("season")
     season_type = rankings.get("season_type", "regular")
@@ -76,6 +89,9 @@ def build_context(rankings: dict, commentary: dict | None, site_cfg: dict,
         "rankings":         rankings["rankings"],
         "matchup_of_week":  rankings.get("matchup_of_week"),
         "playoff_previews": previews,
+        "season_over":      bool(rankings.get("season_over")),
+        "season_recap":     season_recap if rankings.get("season_over") else None,
+        "recap_blurb":      (commentary or {}).get("recap_blurb"),
         "lede":             lede,
         "motw_blurb":       motw_blurb,
         "pick":             pick,
@@ -137,10 +153,12 @@ def main():
     issue = compute_issue_number(Path(args.archive_dir))
     print(f"[render] issue counter: No. {issue}")
     record_book_changes = load_record_changes(Path(args.hof))
+    season_recap = load_season_recap(Path(args.hof))
     if record_book_changes:
         print(f"[render] record book: {len(record_book_changes)} change(s) to announce")
     context = build_context(rankings, commentary, site_cfg,
-                            record_book_changes=record_book_changes)
+                            record_book_changes=record_book_changes,
+                            season_recap=season_recap)
     context["issue"] = issue
     html = template.render(**context)
 

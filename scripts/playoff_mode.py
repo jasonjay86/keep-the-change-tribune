@@ -39,6 +39,19 @@ def is_playoff_week(bundle: dict) -> bool:
     return bool(wk and wk >= st["first"])
 
 
+def season_is_over(bundle: dict) -> bool:
+    """True once the championship game in the winners bracket has a winner.
+
+    The final is the entry with p=1; Sleeper fills `w`/`l` when the game is
+    decided. The league can still read "in_season" for days afterwards, so
+    this is the reliable signal that the year is done.
+    """
+    for e in bundle.get("winners_bracket") or []:
+        if e.get("p") == 1 and e.get("w") is not None and e.get("l") is not None:
+            return True
+    return False
+
+
 def _team_labels(bundle: dict) -> dict[int, str]:
     users = {u.get("user_id"): u for u in bundle.get("users") or []}
     out = {}
