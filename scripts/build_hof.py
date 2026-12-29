@@ -26,6 +26,9 @@ from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from playoff_mode import resolve_bracket  # noqa: E402
+
 BASE = "https://api.sleeper.app/v1"
 CURRENT_LEAGUE = "1312862141639839744"
 CACHE = Path("hof_cache")
@@ -744,6 +747,20 @@ def compute(seasons_raw: list[dict], refresh: bool) -> dict:
                 champ_rid = g.get("w"); runner_rid = g.get("l")
             if g.get("p") == 3:
                 third_rid = g.get("w")
+
+        if champ_rid is None and s["winners"]:
+            # Sleeper can trail the games by days at the end of the bracket.
+            # Resolve the rounds from the scores instead: the finals are
+            # settled by the week they were played in.
+            week_points = {wk: {int(r["roster_id"]): float(r.get("points") or 0)
+                                for r in rows if r.get("roster_id") is not None}
+                           for wk, rows in s["matchups"].items()}
+            res = resolve_bracket(s["winners"], week_points, s["playoff_start"])
+            for g in s["winners"]:
+                if g.get("p") == 1 and g.get("m") in res:
+                    champ_rid = res[g["m"]]["winner"]; runner_rid = res[g["m"]]["loser"]
+                if g.get("p") == 3 and g.get("m") in res:
+                    third_rid = res[g["m"]]["winner"]
 
         def champ_final(winner_mgr, loser_mgr):
             for wk in sorted(s["matchups"], reverse=True):

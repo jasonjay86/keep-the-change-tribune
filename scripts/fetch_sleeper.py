@@ -165,14 +165,28 @@ def fetch(league_id: str) -> dict:
     # week 1 of the regular season; preseason has no prior week to recap.
     last_week_matchups = []
     last_week = None
-    season_type = league.get("season_type", "regular")
-    if season_type == "regular" and week > 1:
+    # No season_type guard: the league flips to "post" during the playoffs but
+    # last week's scores are exactly what resolves the bracket then.
+    if week and week > 1:
         last_week = week - 1
         try:
             last_week_matchups = _get(f"/league/{league_id}/matchups/{last_week}") or []
         except Exception as e:
             print(f"[fetch_sleeper] could not fetch last-week (wk{last_week}) matchups: {e}", file=sys.stderr)
             last_week_matchups = []
+
+    # Two weeks back — Sleeper leaves the bracket's earlier rounds unsolved for
+    # days after the games, and the playoff resolver needs the previous round's
+    # scores to work out who advanced.
+    prev_week_matchups = []
+    prev_week = None
+    if week and week > 2:
+        prev_week = week - 2
+        try:
+            prev_week_matchups = _get(f"/league/{league_id}/matchups/{prev_week}") or []
+        except Exception as e:
+            print(f"[fetch_sleeper] could not fetch wk{prev_week} matchups: {e}", file=sys.stderr)
+            prev_week_matchups = []
 
     # Slim player index — only players actually on someone's roster
     all_player_ids = set()
@@ -249,6 +263,8 @@ def fetch(league_id: str) -> dict:
         "matchups": matchups,
         "last_week_matchups": last_week_matchups,
         "last_week": last_week,
+        "prev_week_matchups": prev_week_matchups,
+        "prev_week": prev_week,
         "nfl_state": nfl_state,
         "winners_bracket": winners_bracket,
         "losers_bracket": losers_bracket,

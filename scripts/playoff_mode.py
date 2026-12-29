@@ -46,10 +46,18 @@ def season_is_over(bundle: dict) -> bool:
     decided. The league can still read "in_season" for days afterwards, so
     this is the reliable signal that the year is done.
     """
-    for e in bundle.get("winners_bracket") or []:
-        if e.get("p") == 1 and e.get("w") is not None and e.get("l") is not None:
-            return True
-    return False
+    wb = bundle.get("winners_bracket") or []
+    final = next((e for e in wb if e.get("p") == 1), None)
+    if final is None:
+        return False
+    if final.get("w") is not None and final.get("l") is not None:
+        return True
+    # Sleeper hasn't written the result yet (it lags days behind the games on
+    # the last round). Fall back on the scores: if the final is resolvable
+    # from the playoff weeks we already hold, the season is over.
+    st = _settings(bundle.get("league") or {})
+    res = resolve_bracket(wb, weeks_from_bundle(bundle), st["first"])
+    return final.get("m") in res
 
 
 def _team_labels(bundle: dict) -> dict[int, str]:
@@ -143,6 +151,48 @@ def _bracket_results(bracket: list, points: dict) -> dict:
     return out
 
 
+def weeks_from_bundle(bundle: dict) -> dict[int, dict[int, float]]:
+    """{week: {roster_id: points}} from the two weeks the bundle carries.
+
+    The cron runs on Tuesday; Sleeper is routinely a day or two behind on
+    bracket results, and the previous round's scores are needed to work out
+    who advanced.
+    """
+    out: dict[int, dict[int, float]] = {}
+    for rows_key, wk_key in (("last_week_matchups", "last_week"),
+                             ("prev_week_matchups", "prev_week")):
+        rows = bundle.get(rows_key) or []
+        wk = bundle.get(wk_key)
+        if rows and wk:
+            out[int(wk)] = {int(m["roster_id"]): float(m.get("points") or 0)
+                            for m in rows if m.get("roster_id") is not None}
+    return out
+
+
+def resolve_bracket(bracket: list, week_points: dict[int, dict[int, float]],
+                    first_week: int) -> dict:
+    """Walk the bracket in round order and decide every game the scores allow.
+
+    Round 1 slots are roster ids; later rounds arrive as `*_from` references
+    to earlier games, so the references have to be resolved before the next
+    round can be scored. A round's scores come from its own playoff week.
+    """
+    results: dict = {}
+    for e in sorted([x for x in (bracket or []) if isinstance(x.get("r"), int)],
+                    key=lambda x: x["r"]):
+        a, _ = _slot(e, "t1", results)
+        b, _ = _slot(e, "t2", results)
+        if a is None or b is None:
+            continue
+        pts = week_points.get(first_week + e["r"] - 1) or {}
+        pa, pb = pts.get(a), pts.get(b)
+        if pa is None or pb is None or pa == pb:
+            continue
+        results[e.get("m")] = {"winner": a if pa > pb else b,
+                               "loser": b if pa > pb else a}
+    return results
+
+
 def _slot(e: dict, key: str, results: dict):
     """Roster id for a bracket slot. Second value: inferred from a result
     Sleeper has not yet written into the bracket (it fills t1/t2 only once the
@@ -225,14 +275,16 @@ def build_playoff(bundle: dict) -> dict | None:
     bracket_lb = bundle.get("losers_bracket") or []
     champ_inferred = cons_inferred = False
     if bracket_wb:
-        # Last week's scores decide who advances; Sleeper only writes the
-        # winners into the bracket once it flips the league to post-season.
-        pts = {int(m["roster_id"]): float(m.get("points") or 0)
-               for m in bundle.get("last_week_matchups") or [] if m.get("roster_id") is not None}
+        # The previous rounds' scores decide who advanced; Sleeper only writes
+        # the winners into the bracket days later (sometimes not until the
+        # league flips to post-season).
+        week_points = weeks_from_bundle(bundle)
+        res_wb = resolve_bracket(bracket_wb, week_points, st["first"])
+        res_lb = resolve_bracket(bracket_lb, week_points, st["first"])
         champ_games, playing_champ, champ_inferred = _round_games(
-            bracket_wb, round_no, rows, _bracket_results(bracket_wb, pts))
+            bracket_wb, round_no, rows, res_wb)
         cons_games, playing_cons, cons_inferred = _round_games(
-            bracket_lb, round_no, rows, _bracket_results(bracket_lb, pts))
+            bracket_lb, round_no, rows, res_lb)
     else:
         pairs = _week_games(bundle)
         champ_games, cons_games = [], []
